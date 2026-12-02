@@ -510,6 +510,21 @@ int Draw_SetFont(int font)
     return DRAW_FONT_INTER;
 }
 
+const void *Draw_FontData(int scale, const unsigned char **alpha, unsigned int *alphaBytes)
+{
+    const Face *face = &s_faces[scale >= 2 ? 1 : 0];
+    unsigned int bytes = 0;
+    for (int c = 0; c < FACE_GLYPHS; c++)
+    {
+        const FontGlyph *g = &face->glyphs[c];
+        unsigned int end = (unsigned int)g->off + (unsigned int)g->w * g->h;
+        bytes = end > bytes ? end : bytes;
+    }
+    *alpha = face->alpha;
+    *alphaBytes = bytes;
+    return face->glyphs;
+}
+
 static const FontGlyph *Glyph(int scale, unsigned char c)
 {
     if (c < 32 || c > 126)

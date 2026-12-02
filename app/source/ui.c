@@ -599,7 +599,7 @@ void Ui_Setting(int i, UiSetting *s)
         s->name = Sound_SetName(set);
         s->on = true;
         s->value = set == Sound_Current() ? "In use" : "";
-        s->description = set >= 0 ? Sound_SetDescription(set) : "The app makes no sounds.";
+        s->description = set >= 0 ? Sound_SetDescription(set) : "No sounds in the app or in games.";
         return;
     }
     if (g_menu == MENU_THEMES)
@@ -649,8 +649,8 @@ void Ui_Setting(int i, UiSetting *s)
             s->on = Sound_Current() >= 0;
             s->value = Sound_SetName(Sound_Current());
             s->description = Sound_Broken() ?
-                "Your 3DS can't play them: /3ds/dspfirm.cdc is missing. The DSP1 app makes it." :
-                "The sounds the app makes as you move around and open things. A shows the choices.";
+                "The app can't play them: /3ds/dspfirm.cdc is missing (DSP1 makes it). Games still can." :
+                "Sounds in the app, and in games on the banners and the list. A shows the choices.";
             return;
         default:
         {

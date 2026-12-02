@@ -165,15 +165,20 @@ bool GameMem_Acquire(void)
     return s_copies != NULL;
 }
 
-void GameMem_Release(void)
+void GameMem_FreeCopies(void)
 {
     free(s_copies);
     s_copies = NULL;
-    s_pid = 0;                          // the next poll starts with no plan
-    s_planCount = 0;
     s_copyCount = 0;
     s_lastPage = 1;
     s_lastCopy = NULL;
+}
+
+void GameMem_Release(void)
+{
+    GameMem_FreeCopies();
+    s_pid = 0;                          // the next poll starts with no plan
+    s_planCount = 0;
 }
 
 bool GameMem_BeginPoll(Handle game, u32 pid)

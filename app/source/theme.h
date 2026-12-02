@@ -14,6 +14,7 @@
 // that theme can't be loaded).
 
 #include "draw.h"
+#include "overlay_theme.h"          // (sysmodule/tracker/source: shared with the tracker)
 
 typedef struct
 {
@@ -120,5 +121,38 @@ int             Theme_PickAt(int game, int x, int y);
                                             // store's isn't made (g_heroReady stays false there)
 void            Theme_SetFlags(const Theme *theme, u32 flags);
 u32             Theme_Flags(void);
+
+// The theme's look in games: the tracker's banner and its in-game list (theme API 8). The app draws
+// these pieces with the theme's own drawing, on the bottom screen into a picture of its own
+// (overlay_make.c), and writes them with the layout to /achievements/overlay.bin (overlay_theme.h),
+// which the tracker reads. A theme that doesn't say: the tracker's own look.
+enum
+{
+    OVERLAY_PIECE_LIST,         // the list's screen, without its rows or anything that changes, with
+                                // g_tabs' prompts: setting every pixel
+    OVERLAY_PIECE_DETAILS,      // an achievement in full, without it, with g_tabs' prompts: every pixel
+    OVERLAY_PIECE_BLOCKED,      // "Achievements aren't loaded", without its text, with g_tabs': every pixel
+    OVERLAY_PIECE_ROW,          // a row without its contents (arg: 1 if it's the selected one), its top
+                                // at y, over what's there: only the pixels it covers
+    OVERLAY_PIECE_BADGE,        // a badge (arg: OV_BADGE_*) w wide, its top left at x, y, without its
+                                // label, over what's there (nothing, if the label goes alone)
+    OVERLAY_PIECE_BANNER,       // the banner without its text, over the screen's top OVERLAY_BANNER_H rows
+};
+typedef struct ThemeOverlay
+{
+    // Fills in where everything goes (out is zeroed, out->size set).
+    void    (*layout)(OverlayLayout *out);
+    // Draws a piece on GFX_BOTTOM. under: the grey (0 or 255) the screen is filled with before a
+    // piece drawn over what's there (a theme drawing into a picture of its own starts it in that
+    // grey). Whatever the theme keeps of the bottom screen is forgotten afterwards (reset).
+    void    (*draw)(int piece, int arg, int x, int y, int w, int under);
+} ThemeOverlay;
+// Kept only while that theme is in use (e.g. say it in reset).
+void            Theme_SetOverlay(const Theme *theme, const ThemeOverlay *overlay);
+const ThemeOverlay *Theme_Overlay(void);
+// The add-on file of the theme in use (false for a preinstalled one).
+bool            Theme_FilePath(char *path, size_t size);
+// A line in /achievements/theme.log.
+void            Theme_Note(const char *format, ...);
 
 #endif

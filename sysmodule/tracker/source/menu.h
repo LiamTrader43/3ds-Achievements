@@ -19,7 +19,8 @@ bool    Menu_GameInFront(u32 *active);
 
 // Pauses the game, shows the achievement list on the bottom screen (laid out like
 // the app's: Up/Down select an achievement, A or a tap shows it in full, B goes back)
-// until B or Select closes it, then resumes the game once every button is released.
+// until B or Select closes it, then resumes the game once every button is released. It plays
+// the app's sounds as the app's list does (sfx.h): open, move, the ends, in full, back.
 // Returns false, showing nothing, if the game couldn't be paused. With blockedWhy (a
 // sentence: a plugin the game's definitions block runs, or the game isn't a version they're
 // for) it shows that achievements aren't loaded, why, and blockedAdvice (what to do, or
@@ -28,5 +29,8 @@ bool    Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *
 
 // How setting up touch input went the last time the menu opened, for the log.
 Result  Menu_TouchResult(void);
+
+// How long the last menu's screens took to draw ("N draws, avg A ms, max M ms" and whose look), for the log.
+void    Menu_Stats(char *out, size_t size);
 
 #endif

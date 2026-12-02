@@ -168,11 +168,14 @@ static int TileSize(int position)
     return TILE_SMALL + (TILE_BIG - TILE_SMALL) * s_tileScale[position] / 256;
 }
 
+static void TellOverlay(void);
+
 static void Reset(void)
 {
     memset(s_tileScale, 0, sizeof(s_tileScale));
     s_tileScale[0] = 256;
     s_camera = 0;
+    TellOverlay();
 }
 
 // Eases the tile sizes and the row's scroll toward the selection. True while still moving.
@@ -973,6 +976,109 @@ static void DrawTopBackground(int heroLevel)
 static bool DrawIdle(void)
 {
     return Draw_FrameShineAgain();
+}
+
+// ---- In games (the tracker's banner and list: theme.h ThemeOverlay), laid out as the bottom screen here
+
+static OvColor Ov(Color c)
+{
+    return (OvColor){ c.r, c.g, c.b, 0 };
+}
+
+static void OvSetText(OvText *t, const char *format, int show, int align, int x, int y, Color color, Color complete)
+{
+    snprintf(t->format, sizeof(t->format), "%s", format);
+    t->show = (u8)show, t->align = (u8)align, t->font = OV_FONT_SMALL;
+    t->x = (s16)x, t->y = (s16)y;
+    t->color = Ov(color), t->complete = Ov(complete);
+}
+
+static void OvSetBadge(OvBadge *b, Color text)
+{
+    b->text = Ov(text);         // a label alone, no badge behind it
+}
+
+static void OverlayLayoutModern(OverlayLayout *l)
+{
+    l->lineH[OV_FONT_SMALL] = LINE_H;
+    l->lineH[OV_FONT_LARGE] = 2 * LINE_H;
+
+    OvList *li = &l->list;
+    li->top = PROGRESS_H, li->pitch = BOX_H, li->height = BOX_H, li->view = LIST_H;
+    li->clipTop = PROGRESS_H, li->clipBottom = PROMPTS_TOP;
+    li->iconX = BOX_ICON_X, li->iconY = (BOX_H - ICON_SIZE) / 2, li->iconSize = ICON_SIZE;
+    li->nameX = BOX_TEXT_X, li->nameY = 6, li->nameGap = 6;
+    li->badgeRight = BOTTOM_WIDTH - MARGIN, li->badgeY = 6, li->badgeGap = 8;
+    li->descX = BOX_TEXT_X, li->descY = 24, li->descWidth = BOX_TEXT_W, li->descLineH = LINE_H + 2, li->descLines = 2;
+    li->emptyX = MARGIN, li->emptyY = PROGRESS_H + 8, li->emptyAlign = OV_LEFT;
+    li->nameOn = Ov(GREEN), li->nameOff = Ov(WHITE), li->descOn = li->descOff = Ov(GREY), li->empty = Ov(WHITE);
+    snprintf(li->pointsFormat, sizeof(li->pointsFormat), "%%1 pts");
+    OvSetText(&li->texts[0], "%1/%2 unlocked", OV_SHOW_UNLOCKED, OV_LEFT, MARGIN, 5, WHITE, GREEN);
+    OvSetText(&li->texts[1], "%1/%2 pts", OV_SHOW_POINTS, OV_RIGHT, BOTTOM_WIDTH - MARGIN, 5, GOLD, GOLD);
+    li->bar = (OvBar){ .y = 5 + (LINE_H - BAR_H) / 2 + 1, .h = BAR_H, .radius = BAR_H / 2, .gap = 8, .leftText = 0,
+                       .rightText = 1, .track = Ov(DARK), .fill = Ov(GREEN), .full = Ov(GOLD) };
+    li->scroll = (OvScroll){ .x = 3, .y = PROGRESS_H + 2, .w = SCROLL_W, .h = LIST_H - 4, .radius = SCROLL_W / 2,
+                             .minThumb = 12, .always = 1, .track = Ov(DARK), .thumb = Ov(SCROLLBAR) };
+
+    OvDetails *d = &l->details;
+    const int textX = DETAIL_MARGIN + ICON_SIZE + 10;
+    d->iconX = DETAIL_MARGIN, d->iconY = DETAIL_MARGIN;
+    d->statusX = textX, d->statusY = DETAIL_MARGIN + 4;
+    d->missableRight = BOTTOM_WIDTH - DETAIL_MARGIN, d->missableY = DETAIL_MARGIN + 22, d->badgeGap = 8;
+    d->pointsX = textX, d->pointsY = DETAIL_MARGIN + 22;
+    d->nameX = DETAIL_MARGIN, d->nameY = DETAIL_MARGIN + ICON_SIZE + 10, d->nameWidth = BOTTOM_WIDTH - 2 * DETAIL_MARGIN;
+    d->nameLineH = DETAIL_NAME_LINE, d->nameLines = 3;
+    d->descGap = 4, d->descLineH = DETAIL_LINE, d->partLines = DETAIL_PART_LINES, d->partsGap = 6;
+    d->bottom = PROMPT_Y - 4;
+    d->nameOn = Ov(GREEN), d->nameOff = Ov(WHITE), d->desc = Ov(LIGHT), d->pointsOn = Ov(GOLD), d->pointsOff = Ov(GREY);
+    d->partsHeading = Ov(WHITE), d->partDone = Ov(GREEN), d->partOpen = Ov(GREY), d->measured = Ov(WHITE);
+    snprintf(d->pointsFormat, sizeof(d->pointsFormat), "%%1 pts");
+    OvSetText(&d->texts[0], "%1 of %2", OV_SHOW_POSITION, OV_RIGHT, BOTTOM_WIDTH - DETAIL_MARGIN, DETAIL_MARGIN + 4, GREY, GREY);
+
+    l->blocked = (OvBlocked){ .iconY = 52, .titleY = 114, .textY = 137, .width = BOTTOM_WIDTH - 2 * DETAIL_MARGIN,
+                              .lineH = DETAIL_LINE, .gap = 6, .title = Ov(GOLD), .text = Ov(LIGHT) };
+    l->banner = (OvBanner){ .titleX = 8, .titleY = 3, .textX = 8, .textY = 15, .right = BOTTOM_WIDTH - 8, .gap = 6,
+                            .title = Ov(GOLD), .text = Ov(WHITE), .rightText = Ov(WHITE) };
+
+    OvSetBadge(&l->badges[OV_BADGE_POINTS], GOLD);
+    OvSetBadge(&l->badges[OV_BADGE_POINTS_LOCKED], GREY);
+    OvSetBadge(&l->badges[OV_BADGE_PROGRESS], GOLD);
+    OvSetBadge(&l->badges[OV_BADGE_MISSABLE], MISSABLE);
+    OvSetBadge(&l->badges[OV_BADGE_MISSABLE_DONE], GREY);
+    OvSetBadge(&l->badges[OV_BADGE_UNLOCKED], GREEN);
+    OvSetBadge(&l->badges[OV_BADGE_LOCKED], GREY);
+}
+
+static void OverlayDrawModern(int piece, int arg, int x, int y, int w, int under)
+{
+    (void)x, (void)w, (void)under;
+    switch (piece)
+    {
+        case OVERLAY_PIECE_LIST:
+        case OVERLAY_PIECE_DETAILS:
+        case OVERLAY_PIECE_BLOCKED:
+            Draw_Rect(GFX_BOTTOM, 0, 0, BOTTOM_WIDTH, PROGRESS_H, BG_TOP);
+            Draw_Gradient(GFX_BOTTOM, PROGRESS_H, SCREEN_HEIGHT, BG_TOP, BG_BOTTOM);
+            DrawPrompts();
+            break;
+        case OVERLAY_PIECE_ROW:
+            if (arg)
+                Draw_RoundRing(GFX_BOTTOM, SELECT_X, y, SELECT_W, BOX_H, SELECT_RADIUS, SELECT_LINE, WHITE, 16);
+            break;
+        case OVERLAY_PIECE_BANNER:      // the tracker's own banner: a dark band, a gold line under it
+            Draw_Darken(GFX_BOTTOM, 0, 0, BOTTOM_WIDTH, OVERLAY_BANNER_H - 1, 0, 166);
+            Draw_Rect(GFX_BOTTOM, 0, OVERLAY_BANNER_H - 1, BOTTOM_WIDTH, 1, GOLD);
+            break;
+        default:                        // badges: their labels alone
+            break;
+    }
+}
+
+static const ThemeOverlay OVERLAY_MODERN = { OverlayLayoutModern, OverlayDrawModern };
+
+static void TellOverlay(void)
+{
+    Theme_SetOverlay(&THEME_MODERN, &OVERLAY_MODERN);
 }
 
 const Theme THEME_MODERN =

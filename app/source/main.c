@@ -21,6 +21,7 @@
 #include "draw.h"
 #include "games.h"
 #include "hotkey.h"
+#include "overlay_make.h"
 #include "share.h"
 #include "sound.h"
 #include "theme.h"
@@ -709,6 +710,10 @@ int main(int argc, char **argv)
 #endif
 
     g_theme->reset();
+#ifndef BENCH
+    OverlayMake_Update();           // the theme's look in games, for the tracker (if it changed)
+    g_theme->reset();
+#endif
     g_picking = g_theme->gameList;  // such a theme starts on the list of games
     int     game = 0;
     int     scroll = 0;             // how far the list is scrolled, in pixels
@@ -1013,6 +1018,8 @@ int main(int argc, char **argv)
                 }
                 else
                     PlayLater(SOUND_SELECT);
+                g_theme->reset();
+                OverlayMake_Update();       // the tracker's banner and list in this theme's look
                 g_theme->reset();
                 if (game >= g_gameCount)
                 {

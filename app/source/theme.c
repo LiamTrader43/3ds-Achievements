@@ -278,3 +278,39 @@ u32 Theme_Flags(void)
 {
     return s_flagsTheme == g_theme ? s_flags : 0;
 }
+
+void Theme_Note(const char *format, ...)
+{
+    FILE *log = fopen(THEME_LOG, "a");
+    if (log == NULL)
+        return;
+    va_list args;
+    va_start(args, format);
+    vfprintf(log, format, args);
+    va_end(args);
+    fputc('\n', log);
+    fclose(log);
+}
+
+// The theme in use's look in games (theme API 8).
+static const Theme        *s_overlayTheme;
+static const ThemeOverlay *s_overlay;
+
+void Theme_SetOverlay(const Theme *theme, const ThemeOverlay *overlay)
+{
+    s_overlayTheme = theme;
+    s_overlay = overlay;
+}
+
+const ThemeOverlay *Theme_Overlay(void)
+{
+    return s_overlayTheme == g_theme ? s_overlay : NULL;
+}
+
+bool Theme_FilePath(char *path, size_t size)
+{
+    if (s_current < BUILT_INS || s_themes[s_current].file[0] == '\0')
+        return false;
+    snprintf(path, size, "%s/%s", THEMES_DIR, s_themes[s_current].file);
+    return true;
+}

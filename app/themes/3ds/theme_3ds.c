@@ -1086,8 +1086,128 @@ static void DrawLoading(void)
     CentredText(GFX_TOP, (SCREEN_HEIGHT - LINE_H) / 2, 1, TITLE, "Loading...");
 }
 
+// ---- In games (the tracker's banner and list: theme.h ThemeOverlay), laid out as the bottom screen here
+
+#define DETAIL_X        (LIST_PANEL_X + 12)         // an achievement in full: its text's left edge,
+#define DETAIL_W        (LIST_PANEL_W - 24)         // how wide it goes,
+#define DETAIL_BOTTOM   (LIST_PANEL_Y + LIST_PANEL_H - 6)   // and where it ends
+
+static OvColor Ov(Color c)
+{
+    return (OvColor){ c.r, c.g, c.b, 0 };
+}
+
+static void OvSetText(OvText *t, const char *format, int show, int align, int font, int x, int y, Color color)
+{
+    snprintf(t->format, sizeof(t->format), "%s", format);
+    t->show = (u8)show, t->align = (u8)align, t->font = (u8)font;
+    t->x = (s16)x, t->y = (s16)y;
+    t->color = t->complete = Ov(color);
+}
+
+static void OvSetBadge(OvBadge *b)
+{
+    b->padLeft = b->padRight = 5;
+    b->textDy = 1;
+    b->text = Ov(WHITE);
+}
+
+// Which colour each badge is (DrawBadge).
+static Color BadgeFill(int style)
+{
+    switch (style)
+    {
+        case OV_BADGE_POINTS:
+        case OV_BADGE_PROGRESS:
+        case OV_BADGE_UNLOCKED:         return BADGE;
+        case OV_BADGE_MISSABLE:         return MISSABLE;
+        default:                        return BADGE_OFF;
+    }
+}
+
+// "5/97" along the bottom, as DrawPage: a large number, then the rest.
+static void OvSetPage(OvText *texts)
+{
+    OvSetText(&texts[0], "%1", OV_SHOW_POSITION, OV_CENTRE, OV_FONT_LARGE, BOTTOM_WIDTH / 2, BAR_Y, MUTED);
+    texts[0].joinNext = 1;
+    texts[0].joinDy = 10;
+    OvSetText(&texts[1], "/%2", OV_SHOW_POSITION, OV_CENTRE, OV_FONT_SMALL, BOTTOM_WIDTH / 2, BAR_Y + 10, MUTED);
+}
+
+static void OverlayLayout3ds(OverlayLayout *l)
+{
+    l->lineH[OV_FONT_SMALL] = LINE_H;
+    l->lineH[OV_FONT_LARGE] = 2 * LINE_H;
+
+    OvList *li = &l->list;
+    li->top = LIST_TOP, li->pitch = ITEM_PITCH, li->height = ITEM_H, li->view = LIST_ROWS * ITEM_PITCH;
+    li->clipTop = LIST_PANEL_Y + 2, li->clipBottom = LIST_TOP + LIST_ROWS * ITEM_PITCH - 1;
+    li->iconX = ITEM_X + 8, li->iconY = (ITEM_H - ITEM_ICON) / 2, li->iconSize = ITEM_ICON;
+    li->nameX = ITEM_TEXT_X, li->nameY = 5, li->nameGap = 8;
+    li->badgeRight = ITEM_X + ITEM_W - 8, li->badgeY = 5, li->badgeGap = 4;
+    li->descX = ITEM_TEXT_X, li->descY = 22, li->descWidth = ITEM_X + ITEM_W - 8 - ITEM_TEXT_X;
+    li->descLineH = LINE_H, li->descLines = 1;
+    li->emptyX = BOTTOM_WIDTH / 2, li->emptyY = LIST_PANEL_Y + 80, li->emptyAlign = OV_CENTRE;
+    li->nameOn = Ov(TEXT), li->nameOff = Ov(SOFT), li->descOn = li->descOff = Ov(SOFT), li->empty = Ov(SOFT);
+    snprintf(li->pointsFormat, sizeof(li->pointsFormat), "%%1 pts");
+    OvSetPage(li->texts);
+
+    OvDetails *d = &l->details;
+    const int bx = DETAIL_X + ICON_SIZE + 12;
+    d->iconX = DETAIL_X, d->iconY = 16;
+    d->statusX = bx, d->statusY = 20, d->missableRight = 0, d->missableY = 20, d->badgeGap = 4;
+    d->pointsX = bx, d->pointsY = 42;
+    d->nameX = DETAIL_X, d->nameY = 16 + ICON_SIZE + 12, d->nameWidth = DETAIL_W, d->nameLineH = LINE_H + 4, d->nameLines = 3;
+    d->descGap = 6, d->descLineH = LINE_H + 3, d->partLines = 3, d->partsGap = 6, d->bottom = DETAIL_BOTTOM;
+    d->nameOn = d->nameOff = Ov(TITLE), d->desc = Ov(TEXT), d->pointsOn = d->pointsOff = Ov(TEXT);
+    d->partsHeading = Ov(TITLE), d->partDone = Ov(PART_DONE), d->partOpen = Ov(SOFT), d->measured = Ov(TITLE);
+    snprintf(d->pointsFormat, sizeof(d->pointsFormat), "%%1 points");
+    OvSetPage(d->texts);
+
+    l->blocked = (OvBlocked){ .iconY = 40, .titleY = 102, .textY = 124, .width = DETAIL_W - 20, .lineH = LINE_H + 3, .gap = 6,
+                              .title = Ov(TITLE), .text = Ov(TEXT) };
+    l->banner = (OvBanner){ .titleX = 16, .titleY = 2, .textX = 16, .textY = 14, .right = BOTTOM_WIDTH - 16, .gap = 6,
+                            .title = Ov(ORANGE), .text = Ov(TEXT), .rightText = Ov(TITLE) };
+    for (int s = 0; s < OV_BADGES; s++)
+        OvSetBadge(&l->badges[s]);
+}
+
+static void OverlayDraw3ds(int piece, int arg, int x, int y, int w, int under)
+{
+    (void)under;
+    switch (piece)
+    {
+        case OVERLAY_PIECE_LIST:
+            Draw_Rect(GFX_BOTTOM, 0, 0, BOTTOM_WIDTH, SCREEN_HEIGHT, CREAM);
+            CentredText(GFX_BOTTOM, LIST_TITLE_Y, 1, TITLE, "Achievements");
+            Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
+            DrawTabs();
+            break;
+        case OVERLAY_PIECE_DETAILS:
+        case OVERLAY_PIECE_BLOCKED:
+            Draw_Rect(GFX_BOTTOM, 0, 0, BOTTOM_WIDTH, SCREEN_HEIGHT, CREAM);
+            Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, 6, LIST_PANEL_W, LIST_PANEL_Y + LIST_PANEL_H - 6, 10, PANEL);
+            DrawTabs();
+            break;
+        case OVERLAY_PIECE_ROW:
+            DrawButton(GFX_BOTTOM, ITEM_X, y, ITEM_W, ITEM_H, ITEM_RADIUS);
+            if (arg)
+                DrawCursor(GFX_BOTTOM, ITEM_X, y, ITEM_W, ITEM_H, ITEM_RADIUS);
+            break;
+        case OVERLAY_PIECE_BADGE:
+            Draw_RoundRect(GFX_BOTTOM, x, y, w, 15, 3, BadgeFill(arg));
+            break;
+        case OVERLAY_PIECE_BANNER:      // a notice like a button across the top
+            DrawButton(GFX_BOTTOM, 4, 1, BOTTOM_WIDTH - 8, OVERLAY_BANNER_H - 4, 8);
+            break;
+    }
+}
+
+static const ThemeOverlay OVERLAY_3DS = { OverlayLayout3ds, OverlayDraw3ds };
+
 static void Reset(void)
 {
+    Theme_SetOverlay(&THEME_3DS, &OVERLAY_3DS);
 }
 
 static bool Animate(int selected, int ms)

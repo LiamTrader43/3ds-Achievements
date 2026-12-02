@@ -8,6 +8,7 @@
 // banner on the bottom screen (overlay.c; more than 3 at once share one). A few seconds after a game starts,
 // a banner shows its progress (or that it has no achievements).
 // R + A + Left (or the buttons chosen in the app: hotkey.h) pauses the game and shows the achievement list (menu.c).
+// Banners and the list play the sounds chosen in the app (sfx.h).
 
 #include <3ds.h>
 
@@ -21,8 +22,10 @@
 #include "gamemem.h"
 #include "heap.h"
 #include "hotkey.h"
+#include "look.h"
 #include "menu.h"
 #include "overlay.h"
+#include "sfx.h"
 
 #define POLL_NS             (100 * 1000 * 1000LL)
 #define LOG_PATH            "/achievements/tracker.log"
@@ -190,9 +193,30 @@ static void Log(const char *format, ...)
 // For diagnosing banner flicker on hardware (see Overlay_Stats).
 static void LogBannerStats(void)
 {
-    char stats[420];
+    char stats[440];
     Overlay_Stats(stats, sizeof(stats));
     Log("banner: %s", stats);
+}
+
+// The theme's look for banners (look.h, overlay_theme.h): read before a run of banners, freed after
+// it. Why it couldn't be used is logged when that changes (not each banner).
+static Look g_bannerLook;
+
+static void BannerLookOn(void)
+{
+    static const char *lastWhy = "";
+    const char *why = NULL;
+    if (Look_Load(&g_bannerLook, false, &why))
+        Overlay_SetLook(&g_bannerLook.pack, g_bannerLook.layout);
+    if (why != lastWhy && (why == NULL || lastWhy == NULL || strcmp(why, lastWhy) != 0))
+        Log("look: %s", why != NULL ? why : "the theme's");
+    lastWhy = why;
+}
+
+static void BannerLookOff(void)
+{
+    Overlay_SetLook(NULL, NULL);
+    Look_Free(&g_bannerLook);
 }
 
 //------------------------------------------------------------------------------
@@ -358,6 +382,23 @@ void Platform_Unlocked(const char *name, const char *description)
 static void ShowUnlocks(void)
 {
     int count = g_unlocks.count;
+    if (count == 0 && g_unlocks.parts == 0)
+        return;
+
+    // A sound with each banner (sfx.h): the game's last achievement gets the app's "game complete".
+    int unlocked, total;
+    Achievements_Progress(&unlocked, &total);
+    bool    complete = count > 0 && total > 0 && unlocked == total;
+    SfxId   sounds[3];
+    int     wanted = 0;
+    if (complete)
+        sounds[wanted++] = SFX_COMPLETE;
+    if (count > 0)
+        sounds[wanted++] = SFX_SAVED;
+    if (g_unlocks.parts > 0)
+        sounds[wanted++] = SFX_NOTICE;
+    BannerLookOn();
+    Sfx_Load(sounds, wanted, "unlock");
 
     if (count > 0)
         SetNotificationLight(true);
@@ -365,15 +406,17 @@ static void ShowUnlocks(void)
     {
         for (int i = 0; i < count; i++)
         {
+            if (!(complete && i == count - 1 && Sfx_Play(SFX_COMPLETE)))
+                Sfx_Play(SFX_SAVED);
             Overlay_Show("Achievement unlocked!", g_unlocks.names[i], g_unlocks.progress[i], BANNER_MS);
             LogBannerStats();
         }
     }
     else if (count > BANNERS_EACH)
     {
-        int  unlocked, total;
         char title[40], progress[16];
-        Achievements_Progress(&unlocked, &total);
+        if (!(complete && Sfx_Play(SFX_COMPLETE)))
+            Sfx_Play(SFX_SAVED);
         snprintf(title, sizeof(title), "%d achievements unlocked!", count);
         snprintf(progress, sizeof(progress), "%d/%d", unlocked, total);
         Log("banner: %d unlocked at once, one banner", count);
@@ -384,9 +427,12 @@ static void ShowUnlocks(void)
         SetNotificationLight(false);
     for (int i = 0; i < g_unlocks.parts && i < BANNERS_EACH; i++)
     {
+        Sfx_Play(SFX_NOTICE);
         Overlay_Show("Achievement progress", g_unlocks.partNames[i], g_unlocks.partProgress[i], BANNER_MS);
         LogBannerStats();
     }
+    Sfx_Release();
+    BannerLookOff();
     memset(&g_unlocks, 0, sizeof(g_unlocks));
 }
 
@@ -701,11 +747,18 @@ static void ShowStartBanner(bool supported, bool patched, bool noMemory, const c
     else
         snprintf(suffix, sizeof(suffix), ", achievements not supported");
 
-    Overlay_Ellipsize(title, sizeof(title), g_gameTitle, OVERLAY_BANNER_W - Overlay_TextWidth(suffix));
+    BannerLookOn();             // (its font measures the name)
+    Overlay_Ellipsize(title, sizeof(title), g_gameTitle, Overlay_BannerWidth() - Overlay_TextWidth(suffix));
     snprintf(message, sizeof(message), "%s%s", title, suffix);
 
     Log("start banner: %s", message);
+    // The app's popup sound, or its problem sound when the achievements are off.
+    SfxId sound = version != NULL || plugin != NULL || patched || noMemory ? SFX_ERROR : SFX_NOTICE;
+    Sfx_Load(&sound, 1, "start banner");
+    Sfx_Play(sound);
     Overlay_Show("3DS Achievements", message, "", START_BANNER_MS);
+    Sfx_Release();
+    BannerLookOff();
     LogBannerStats();
 }
 
@@ -947,6 +1000,7 @@ int main(void)
 
     g_status.stage = STAGE_MAIN;
     Heap_Init();
+    Sfx_SetLog(Log);
     Log("tracker started");
     Log("memory: %lu KB free at start (limit %lu KB, Base region %lu KB now); stack %lu KB (%08lX); "
         "no heap until a game with achievements runs", g_status.freeMemory / 1024, Heap_LimitFree() / 1024,
@@ -979,6 +1033,7 @@ int main(void)
         g_status.polls++;
         if (g_status.stage < STAGE_POLLING)
             g_status.stage = STAGE_POLLING;
+        Sfx_Poll();                 // frees the last banner's or the menu's sounds once they're over
 
         if (g_bootPending && SystemUp())
         {
@@ -1088,11 +1143,24 @@ int main(void)
             }
             if (!Menu_GameInFront(&applet))
                 Log("menu: game not in front (active applet %lX)", applet);
-            else if (!Menu_Open(g_game, Achievements_GameId(),      // the game's folder (trophy.bin)
-                                advice != NULL ? blockedWhy : NULL, advice))
-                Log("menu: couldn't pause the game (active applet %lX)", applet);
             else
-                Log("menu: touch %08lX", Menu_TouchResult());
+            {
+                // The list pauses the game, so no poll needs the copies of its memory meanwhile
+                // (164 KB): given back for the list's pictures and sounds, which didn't always fit
+                // (2026-11-30, NSMB2 on an Old 3DS: 200 KB free with the list open, so no room for
+                // 100 KB of sounds over heap.h's 192 KB reserve). The next poll takes them again.
+                GameMem_FreeCopies();
+                Heap_Trim();
+                if (!Menu_Open(g_game, Achievements_GameId(),       // the game's folder (trophy.bin)
+                               advice != NULL ? blockedWhy : NULL, advice))
+                    Log("menu: couldn't pause the game (active applet %lX)", applet);
+                else
+                {
+                    char stats[256];
+                    Menu_Stats(stats, sizeof(stats));
+                    Log("menu: touch %08lX, %s", Menu_TouchResult(), stats);
+                }
+            }
             Heap_Trim();            // the title's icon data, the menu's trophy icons
         }
         else
@@ -1146,6 +1214,7 @@ int main(void)
     }
 
     Log("tracker stopping");
+    Sfx_Stop();
     Achievements_SaveMeasured();
     svcCloseHandle(notification);
     return 0;

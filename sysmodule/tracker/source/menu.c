@@ -1,13 +1,20 @@
 #include "menu.h"
 
+// The tracker's own screens list their items' first fields only (OverlayItem: x, y ... radius): the
+// fields added for the theme's look stay zero, which is what those items need.
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "achievements.h"
+#include "heap.h"
 #include "hotkey.h"
 #include "icons.h"
+#include "look.h"
 #include "overlay.h"
+#include "sfx.h"
 #include "../../../app/source/trophy.h"
 
 // Luma3DS kernel extension (csvc.s).
@@ -94,6 +101,86 @@ static IconsPlace  *s_places;       // per achievement in the list; NULL without
 static int          s_placeCount;
 static PictureSlot *s_pictures;
 static u32          s_pictureClock;
+
+// The theme's look while the menu is open (look.h; none: the tracker's own), and the list's
+// geometry: the look's or the tracker's own.
+static Look         s_look;
+static bool         s_hasLook;
+static bool         s_lastHadLook;  // the last menu had it (Menu_Stats, after it's freed)
+static bool         s_hadSounds;    // and its sounds (Menu_Stats)
+static u32          s_freeOpen;     // and the memory left to the system while it was open
+typedef struct
+{
+    int top, pitch, view, rows;     // the first row's top unscrolled, rows apart, the list's height,
+                                    // whole rows in it
+} Geometry;
+static Geometry     s_geo = { PROGRESS_H, BOX_H, LIST_H, BOX_ROWS };
+
+// With a look, pictures are drawn smaller and see-through around them: made into pixels (r g b t,
+// column by column) and kept, LOOK_ROW_SLOTS for the rows (a screen shows at most 6) and one for
+// the full view, each with the achievement it holds (achievement * 2 + unlocked; -1: none).
+#define LOOK_ROW_SLOTS      7
+#define LOOK_REDRAW_MS      500     // with a look: redrawn when something changes, else this often
+static u8          *s_iconPixels;   // LOOK_ROW_SLOTS row slots of the list's size, then one 48 x 48
+static int          s_slotKey[LOOK_ROW_SLOTS + 1];
+static u32          s_slotUsed[LOOK_ROW_SLOTS], s_slotClock;
+
+// How long the last menu's screens took to draw (Menu_Stats): in all, the screen itself (the kernel)
+// and its flush (overlay.c), reading and shrinking pictures; rows drawn, and draws where nothing changed.
+static struct
+{
+    u32 draws, totalUs, maxUs, screenUs, flushUs, readUs, shrinkUs, rows, unchanged;
+} s_drawStats;
+
+static inline u32 MicrosecondsSince(u64 tick)
+{
+    return (u32)((svcGetSystemTick() - tick) / CPU_TICKS_PER_USEC);
+}
+
+// What a picture item holds (OverlayItem.tag): achievement i's, unlocked or not (i -1: the trophy).
+static inline u32 PictureTag(int i, bool unlocked)
+{
+    return (u32)(i * 2 + unlocked + 3);
+}
+
+// What can't change while the menu is open (the game is paused), worked out when it opens: asking
+// achievements.c goes through the definitions' lines once for each line.
+static int  s_unlockedCount, s_listedCount, s_earned, s_pointsTotal;
+static u32 *s_measureValues, *s_measureTargets;     // per achievement (NULL: asked each time)
+static bool *s_measurePercent;
+static int  s_measureCount;
+
+static void CountUp(int count)
+{
+    Achievements_Progress(&s_unlockedCount, &s_listedCount);
+    Achievements_Score(&s_earned, &s_pointsTotal);
+    s_measureCount = count;
+    s_measureValues = count > 0 ? malloc((size_t)count * (2 * sizeof(u32) + sizeof(bool))) : NULL;
+    if (s_measureValues == NULL)
+        return;
+    s_measureTargets = s_measureValues + count;
+    s_measurePercent = (bool *)(s_measureTargets + count);
+    Achievements_Measured(s_measureValues, s_measureTargets, s_measurePercent, count);
+}
+
+static void FreeCounts(void)
+{
+    free(s_measureValues);
+    s_measureValues = s_measureTargets = NULL;
+    s_measurePercent = NULL;
+}
+
+// Achievement i's measured progress as text (Achievements_MeasuredTextAt): false if it isn't measured,
+// has no value yet or is unlocked.
+static bool MeasuredText(int i, bool unlocked, bool full, char *out, size_t size)
+{
+    if (s_measureValues == NULL)
+        return Achievements_MeasuredTextAt(i, full, out, size);
+    if (i < 0 || i >= s_measureCount || unlocked || s_measureTargets[i] == 0 || s_measureValues[i] == 0)
+        return false;
+    Achievements_MeasuredText(s_measureValues[i], s_measureTargets[i], s_measurePercent[i], full, out, size);
+    return true;
+}
 
 static void ReadButtonsKernel(u32 *out)
 {
@@ -222,15 +309,18 @@ static const u16 *Picture(int i, bool unlocked)
 
     u32 offset = unlocked || s_places[i].locked == 0 ? s_places[i].unlocked : s_places[i].locked;
     u32 read = 0;
+    u64 start = svcGetSystemTick();
     slot->achievement = -1;
-    if (R_FAILED(FSFILE_Read(s_iconsFile, &read, offset, slot->pixels, ICONS_PICTURE_BYTES)) ||
-        read != ICONS_PICTURE_BYTES)
+    bool ok = R_SUCCEEDED(FSFILE_Read(s_iconsFile, &read, offset, slot->pixels, ICONS_PICTURE_BYTES)) &&
+              read == ICONS_PICTURE_BYTES;
+    if (ok && !unlocked && s_places[i].locked == 0)
+        Icons_MakeLocked(slot->pixels, slot->pixels);
+    s_drawStats.readUs += MicrosecondsSince(start);
+    if (!ok)
     {
         s_places[i].unlocked = 0;           // the trophy from now on
         return Trophy(unlocked);
     }
-    if (!unlocked && s_places[i].locked == 0)
-        Icons_MakeLocked(slot->pixels, slot->pixels);
     slot->achievement = i;
     slot->unlocked = unlocked;
     slot->used = ++s_pictureClock;
@@ -254,6 +344,7 @@ static void DrawDetails(const char **names, const char **descriptions, const u16
     u32                 n = 0;
 
     items[n++] = (OverlayItem){ x, DETAIL_MARGIN, 0, 0, WHITE, NULL, Picture(i, got), 0, 0 };
+    items[n - 1].tag = PictureTag(i, got);
     items[n++] = (OverlayItem){ textX, DETAIL_MARGIN + 4, 0, 0, got ? GREEN : GREY, got ? "Unlocked" : "Locked", NULL, 0, 0 };
     snprintf(pointsText, sizeof(pointsText), "%u pts", points[i]);
     items[n++] = (OverlayItem){ textX, DETAIL_MARGIN + 22, 0, 0, got ? GOLD : GREY, pointsText, NULL, 0, 0 };
@@ -274,7 +365,7 @@ static void DrawDetails(const char **names, const char **descriptions, const u16
         room = DETAIL_LINES;
     if (partsTotal[i] > 0 && room > DETAIL_PART_LINES)
         room = DETAIL_PART_LINES;           // leave the rest for its parts
-    bool progressShown = partsTotal[i] == 0 && Achievements_MeasuredTextAt(i, true, measured, sizeof(measured));
+    bool progressShown = partsTotal[i] == 0 && MeasuredText(i, unlocked[i], true, measured, sizeof(measured));
     if (progressShown && room > 1)
         room--;                             // a line for its progress
     int lineCount = Wrap(descriptions[i][0] != '\0' ? descriptions[i] : "No description.", width, lines, room > 0 ? room : 1);
@@ -352,6 +443,500 @@ static void DrawBlocked(const char *why, const char *advice)
     Overlay_DrawScreen(items, n);
 }
 
+// ---- The theme's look (s_look): its screens with the list drawn into them, laid out as its layout says
+
+static inline Rgb C(OvColor c)
+{
+    return (Rgb){ c.r, c.g, c.b };
+}
+
+// format with %1 and %2 replaced by a and b.
+static void Format(char *out, size_t size, const char *format, int a, int b)
+{
+    size_t n = 0;
+    for (const char *f = format; *f != '\0' && n + 1 < size; f++)
+    {
+        if (f[0] == '%' && (f[1] == '1' || f[1] == '2'))
+        {
+            n += (size_t)snprintf(out + n, size - n, "%d", f[1] == '1' ? a : b);
+            if (n >= size)
+                n = size - 1;
+            f++;
+        }
+        else
+            out[n++] = *f;
+    }
+    out[n] = '\0';
+}
+
+// Where the 16 points of each pixel of a picture made `size` pixels wide fall in the 48x48 one, as SMDH
+// offsets: a column's part (xPart) plus a row's part (yPart), for each of the size * 4 points along a side.
+static int s_scaleSize;
+static u16 s_xPart[OVERLAY_ICON_SIZE * 4], s_yPart[OVERLAY_ICON_SIZE * 4];
+
+static void ScaleTables(int size)
+{
+    if (s_scaleSize == size)
+        return;
+    for (int k = 0; k < size * 4; k++)
+    {
+        int s = (k * 2 + 1) * OVERLAY_ICON_SIZE / (size * 8);       // the 48 px coordinate under point k
+        s_xPart[k] = (u16)((s / 8) * 64 + ((s & 1) | ((s & 2) << 1) | ((s & 4) << 2)));
+        s_yPart[k] = (u16)((s / 8) * 6 * 64 + (((s & 1) << 1) | ((s & 2) << 2) | ((s & 4) << 3)));
+    }
+    s_scaleSize = size;
+}
+
+// A 48x48 trophy picture (SMDH tiles, black around it see-through) made size x size pixels into
+// out (r g b t, column by column): each pixel the average of 16 points of the picture under it, 4
+// across by 4 down. A row of the picture's points across is added up once for every pixel column
+// (a few rows of pixels share a row of the picture), then each pixel adds up its 4 rows.
+static void ScalePicture(const u16 *icon, int size, u8 *out)
+{
+    enum { ROWS_KEPT = 4 };
+    u32 rb[OVERLAY_ICON_SIZE], gs[OVERLAY_ICON_SIZE];   // per pixel column: r | b << 16, g | points << 16
+    u32 rowRb[ROWS_KEPT][OVERLAY_ICON_SIZE], rowGs[ROWS_KEPT][OVERLAY_ICON_SIZE];
+    int rowOf[ROWS_KEPT] = { -1, -1, -1, -1 }, next = 0;
+
+    ScaleTables(size);
+    for (int dy = 0; dy < size; dy++)
+    {
+        memset(rb, 0, sizeof(rb));
+        memset(gs, 0, sizeof(gs));
+        for (int i = 0; i < 4; i++)
+        {
+            int y = s_yPart[dy * 4 + i], slot = -1;
+            for (int k = 0; k < ROWS_KEPT; k++)
+                if (rowOf[k] == y)
+                    slot = k;
+            if (slot < 0)
+            {
+                slot = next;
+                next = (next + 1) % ROWS_KEPT;
+                rowOf[slot] = y;
+                for (int dx = 0; dx < size; dx++)
+                {
+                    const u16 *xs = &s_xPart[dx * 4];
+                    u32        sumRb = 0, sumGs = 0;
+                    for (int j = 0; j < 4; j++)
+                    {
+                        u32 v = icon[xs[j] + y];
+                        if (v != 0)         // not the black around the trophy
+                            sumRb += (((v >> 11) & 31) << 3) | ((v & 31) << 3) << 16,
+                            sumGs += (((v >> 5) & 63) << 2) | 1u << 16;
+                    }
+                    rowRb[slot][dx] = sumRb, rowGs[slot][dx] = sumGs;
+                }
+            }
+            for (int dx = 0; dx < size; dx++)
+                rb[dx] += rowRb[slot][dx], gs[dx] += rowGs[slot][dx];
+        }
+        for (int dx = 0; dx < size; dx++)
+        {
+            u8 *px = out + ((u32)dx * size + dy) * 4;
+            px[0] = (u8)((rb[dx] & 0xFFFF) >> 4), px[1] = (u8)((gs[dx] & 0xFFFF) >> 4), px[2] = (u8)(rb[dx] >> 20);
+            px[3] = (u8)(255 - (gs[dx] >> 16) * 255 / 16);
+        }
+    }
+}
+
+// Achievement i's picture made `size` pixels, kept: a row slot (the one used longest ago if it isn't
+// there), or (full) the full view's.
+static const u8 *LookPicture(int i, bool unlocked, int size, bool full)
+{
+    const int rowBytes = s_look.layout->list.iconSize * s_look.layout->list.iconSize * 4;
+    int key = i * 2 + unlocked, slot = full ? LOOK_ROW_SLOTS : -1;
+    for (int k = 0; k < LOOK_ROW_SLOTS && slot < 0; k++)
+        if (s_slotKey[k] == key)
+            slot = k;
+    if (slot < 0)
+    {
+        slot = 0;
+        for (int k = 1; k < LOOK_ROW_SLOTS; k++)
+            if (s_slotUsed[k] < s_slotUsed[slot])
+                slot = k;
+    }
+    if (slot < LOOK_ROW_SLOTS)
+        s_slotUsed[slot] = ++s_slotClock;
+    u8 *pixels = s_iconPixels + slot * rowBytes;
+    if (s_slotKey[slot] != key)
+    {
+        const u16 *picture = i < 0 ? Trophy(false) : Picture(i, unlocked);
+        u64        start = svcGetSystemTick();
+        ScalePicture(picture, size, pixels);
+        s_drawStats.shrinkUs += MicrosecondsSince(start);
+        s_slotKey[slot] = key;
+    }
+    return pixels;
+}
+
+// The look's picture image, or NULL if it has none.
+static const OvImage *LookImage(int image)
+{
+    return OvPack_Has(&s_look.pack, image) ? &s_look.pack.images[image] : NULL;
+}
+
+typedef struct
+{
+    OverlayItem    *items;
+    u32             n;
+    s16             clipTop, clipBottom;    // for what's added now
+} Screen;
+
+static void Add(Screen *s, OverlayItem it)
+{
+    if (s->n >= OVERLAY_MAX_ITEMS)
+        return;
+    it.clipTop = s->clipTop, it.clipBottom = s->clipBottom;
+    s->items[s->n++] = it;
+}
+
+static void AddText(Screen *s, int x, int y, int font, OvColor color, const char *text)
+{
+    Add(s, (OverlayItem){ .x = (s16)x, .y = (s16)y, .color = C(color), .text = text, .font = (u8)font });
+}
+
+static void AddImage(Screen *s, int image, int x, int y)
+{
+    const OvImage *img = LookImage(image);
+    if (img != NULL)
+        Add(s, (OverlayItem){ .x = (s16)x, .y = (s16)y, .image = img });
+}
+
+// Achievement i's picture (LookPicture), size pixels.
+static void AddPicture(Screen *s, int x, int y, int size, int i, bool unlocked, bool full)
+{
+    Add(s, (OverlayItem){ .x = (s16)x, .y = (s16)y, .width = (u16)size, .height = (u16)size,
+                          .pixels = LookPicture(i, unlocked, size, full), .tag = PictureTag(i, unlocked) });
+}
+
+// A badge with label text, its left edge at x (right: its right edge at x), its top at y. Returns its
+// other edge.
+static int AddBadge(Screen *s, int style, const char *text, int x, int y, bool right)
+{
+    const OvBadge *b = &s_look.layout->badges[style];
+    int w = b->padLeft + Overlay_TextWidth(text) + b->padRight, left = right ? x - w : x;
+    const OvImage *img = LookImage(OV_IMAGE_BADGE + style);
+    if (img != NULL)
+        Add(s, (OverlayItem){ .x = (s16)left, .y = (s16)y, .width = (u16)(img->w + w - b->drawnW), .image = img,
+                              .capLeft = b->capLeft, .capRight = b->capRight });
+    AddText(s, left + b->padLeft, y + b->textDy, OV_FONT_SMALL, b->text, text);
+    return right ? left : left + w;
+}
+
+// A screen's texts with their numbers (texts[k].show): a, b for each kind.
+typedef struct
+{
+    int     unlocked, total, earned, points, position, count;
+} Numbers;
+
+// Lays out and adds a screen's texts (a text joined to the next is one line with it); where each one
+// went in lefts and rights (for the progress bar).
+static void AddTexts(Screen *s, const OvText *texts, const Numbers *num, char out[4][40], int *lefts, int *rights)
+{
+    for (int k = 0; k < 4; k++)
+    {
+        lefts[k] = rights[k] = 0;
+        out[k][0] = '\0';
+    }
+    for (int k = 0; k < 4; k++)
+    {
+        const OvText *t = &texts[k];
+        if (t->show == OV_SHOW_NONE || (t->show == OV_SHOW_POSITION && num->count == 0))
+            continue;
+        int a = t->show == OV_SHOW_UNLOCKED ? num->unlocked : t->show == OV_SHOW_POINTS ? num->earned : num->position;
+        int b = t->show == OV_SHOW_UNLOCKED ? num->total : t->show == OV_SHOW_POINTS ? num->points : num->count;
+        bool complete = num->total > 0 && num->unlocked == num->total;
+        Format(out[k], sizeof(out[k]), t->format, a, b);
+        int w = Overlay_TextWidthIn(t->font, out[k]), w2 = 0;
+        const OvText *next = t->joinNext && k < 3 ? &texts[k + 1] : NULL;
+        if (next != NULL)
+        {
+            int a2 = next->show == OV_SHOW_UNLOCKED ? num->unlocked : next->show == OV_SHOW_POINTS ? num->earned : num->position;
+            int b2 = next->show == OV_SHOW_UNLOCKED ? num->total : next->show == OV_SHOW_POINTS ? num->points : num->count;
+            Format(out[k + 1], sizeof(out[k + 1]), next->format, a2, b2);
+            w2 = Overlay_TextWidthIn(next->font, out[k + 1]);
+        }
+        int x = t->align == OV_RIGHT ? t->x - (w + w2) : t->align == OV_CENTRE ? t->x - (w + w2) / 2 : t->x;
+        AddText(s, x, t->y, t->font, complete ? t->complete : t->color, out[k]);
+        lefts[k] = x, rights[k] = x + w;
+        if (next != NULL)
+        {
+            AddText(s, x + w, t->y + t->joinDy, next->font, complete ? next->complete : next->color, out[k + 1]);
+            lefts[k + 1] = x + w, rights[k + 1] = x + w + w2;
+            k++;
+        }
+    }
+}
+
+static void AddRect(Screen *s, int x, int y, int w, int h, int radius, OvColor color)
+{
+    if (w > 0 && h > 0)
+        Add(s, (OverlayItem){ .x = (s16)x, .y = (s16)y, .width = (u16)w, .height = (u16)h, .color = C(color),
+                              .radius = (u8)(radius < h / 2 ? radius : h / 2) });
+}
+
+static Numbers ListNumbers(int count, int selected)
+{
+    Numbers num = { s_unlockedCount, s_listedCount, s_earned, s_pointsTotal, 0, 0 };
+    num.position = selected + 1;
+    num.count = count;
+    return num;
+}
+
+// The look's list: its screen, a row per achievement scrolled by scroll pixels, its texts, progress
+// bar and scrollbar.
+static void DrawLook(const char **names, const char **descriptions, const u16 *points, const bool *unlocked,
+                     const bool *missable, const u8 *partsDone, const u8 *partsTotal, int count, int scroll, int selected)
+{
+    enum { ROWS = LOOK_ROW_SLOTS };
+    static OverlayItem  items[OVERLAY_MAX_ITEMS];
+    static char         boxPoints[ROWS][12], boxParts[ROWS][24], boxName[ROWS][LINE_CHARS], boxLines[ROWS][4][LINE_CHARS];
+    static char         texts[4][40];
+    const OvList       *li = &s_look.layout->list;
+    Screen              s = { items, 0, 0, 0 };
+    int                 lefts[4], rights[4];
+
+    AddImage(&s, OV_IMAGE_LIST, 0, 0);
+    if (count == 0)
+    {
+        static const char empty[] = "No achievements for this game.";
+        int w = Overlay_TextWidth(empty);
+        AddText(&s, li->emptyAlign == OV_CENTRE ? li->emptyX - w / 2 : li->emptyAlign == OV_RIGHT ? li->emptyX - w : li->emptyX,
+                li->emptyY, OV_FONT_SMALL, li->empty, empty);
+    }
+
+    // The rows, inside the list's part of the screen: picture | name, badges from the right (points,
+    // parts or progress while locked, "Missable" while locked) | description.
+    s.clipTop = li->clipTop, s.clipBottom = li->clipBottom;
+    int first = scroll / li->pitch, top = li->top - scroll % li->pitch;
+    for (int row = 0; row < ROWS - 1 && first + row < count && top + row * li->pitch < li->clipBottom; row++)
+    {
+        int  i = first + row, y = top + row * li->pitch;
+        bool got = unlocked[i];
+
+        AddImage(&s, i == selected ? OV_IMAGE_ROW_SELECTED : OV_IMAGE_ROW, 0, y);
+        AddPicture(&s, li->iconX, y + li->iconY, li->iconSize, i, got, false);
+
+        Format(boxPoints[row], sizeof(boxPoints[row]), li->pointsFormat, points[i], 0);
+        int x = AddBadge(&s, got ? OV_BADGE_POINTS : OV_BADGE_POINTS_LOCKED, boxPoints[row], li->badgeRight, y + li->badgeY, true);
+        bool progress = false;
+        if (!got && partsTotal[i] > 0)
+        {
+            snprintf(boxParts[row], sizeof(boxParts[row]), "%u/%u", partsDone[i], partsTotal[i]);
+            progress = true;
+        }
+        else if (!got)
+            progress = MeasuredText(i, got, false, boxParts[row], sizeof(boxParts[row]));
+        if (progress)
+            x = AddBadge(&s, OV_BADGE_PROGRESS, boxParts[row], x - li->badgeGap, y + li->badgeY, true);
+        if (!got && missable[i])
+            x = AddBadge(&s, OV_BADGE_MISSABLE, MISSABLE_TEXT, x - li->badgeGap, y + li->badgeY, true);
+
+        Overlay_Ellipsize(boxName[row], LINE_CHARS, names[i], x - li->nameGap - li->nameX);
+        AddText(&s, li->nameX, y + li->nameY, OV_FONT_SMALL, got ? li->nameOn : li->nameOff, boxName[row]);
+        const char *description = descriptions[i][0] != '\0' ? descriptions[i] : "No description.";
+        int lines = 1;
+        if (li->descLines == 1)
+            Overlay_Ellipsize(boxLines[row][0], LINE_CHARS, description, li->descWidth);
+        else
+            lines = Wrap(description, li->descWidth, boxLines[row], li->descLines);
+        for (int k = 0; k < lines; k++)
+            AddText(&s, li->descX, y + li->descY + k * li->descLineH, OV_FONT_SMALL, got ? li->descOn : li->descOff,
+                    boxLines[row][k]);
+    }
+    s.clipTop = s.clipBottom = 0;
+
+    // The texts, and the progress bar between two of them.
+    Numbers num = ListNumbers(count, selected);
+    AddTexts(&s, li->texts, &num, texts, lefts, rights);
+    const OvBar *bar = &li->bar;
+    if (bar->h > 0)
+    {
+        int left = rights[bar->leftText] + bar->gap, right = lefts[bar->rightText] - bar->gap;
+        AddRect(&s, left, bar->y, right - left, bar->h, bar->radius, bar->track);
+        if (num.total > 0 && num.unlocked > 0 && right > left)
+        {
+            int fill = (right - left) * num.unlocked / num.total;
+            AddRect(&s, left, bar->y, fill < bar->h ? bar->h : fill, bar->h, bar->radius,
+                    num.unlocked == num.total ? bar->full : bar->fill);
+        }
+    }
+
+    // The scrollbar: the thumb as long as the share of the list shown.
+    const OvScroll *sb = &li->scroll;
+    int content = count * li->pitch;
+    if (sb->w > 0 && count > 0 && content > li->view)
+    {
+        int thumb = sb->h * li->view / content;
+        thumb = thumb < sb->minThumb ? sb->minThumb : thumb;
+        AddRect(&s, sb->x, sb->y, sb->w, sb->h, sb->radius, sb->track);
+        AddRect(&s, sb->x, sb->y + (sb->h - thumb) * scroll / (content - li->view), sb->w, thumb, sb->radius, sb->thumb);
+    }
+    else if (sb->w > 0 && count > 0 && sb->always)
+        AddRect(&s, sb->x, sb->y, sb->w, sb->h, sb->radius, sb->thumb);
+
+    Overlay_DrawScreen(items, s.n);
+}
+
+// The look's full view of achievement i.
+static void DrawLookDetails(const char **names, const char **descriptions, const u16 *points, const bool *unlocked,
+                            const bool *missable, const u8 *partsTotal, int count, int i)
+{
+    static const char  *partNames[MAX_PARTS_SHOWN + 1];
+    static bool         partDone[MAX_PARTS_SHOWN + 1];
+    static OverlayItem  items[OVERLAY_MAX_ITEMS];
+    static char         partsHeading[32], partText[MAX_PARTS_SHOWN][LINE_CHARS], measured[24], measuredLine[40];
+    static char         pointsText[16], texts[4][40];
+    static char         nameLines[6][LINE_CHARS], lines[DETAIL_LINES][LINE_CHARS];
+    const OvDetails    *d = &s_look.layout->details;
+    Screen              s = { items, 0, 0, 0 };
+    bool                got = unlocked[i];
+    int                 lefts[4], rights[4];
+
+    AddImage(&s, OV_IMAGE_DETAILS, 0, 0);
+    AddPicture(&s, d->iconX, d->iconY, OVERLAY_ICON_SIZE, i, got, true);
+
+    int after = AddBadge(&s, got ? OV_BADGE_UNLOCKED : OV_BADGE_LOCKED, got ? "Unlocked" : "Locked", d->statusX, d->statusY, false);
+    if (missable[i])
+    {
+        int style = got ? OV_BADGE_MISSABLE_DONE : OV_BADGE_MISSABLE;
+        if (d->missableRight > 0)
+            AddBadge(&s, style, MISSABLE_TEXT, d->missableRight, d->missableY, true);
+        else
+            AddBadge(&s, style, MISSABLE_TEXT, after + d->badgeGap, d->missableY, false);
+    }
+    Format(pointsText, sizeof(pointsText), d->pointsFormat, points[i], 0);
+    AddText(&s, d->pointsX, d->pointsY, OV_FONT_SMALL, got ? d->pointsOn : d->pointsOff, pointsText);
+    Numbers num = ListNumbers(count, i);
+    AddTexts(&s, d->texts, &num, texts, lefts, rights);
+
+    int y = d->nameY;
+    int nameCount = Wrap(names[i], d->nameWidth, nameLines, d->nameLines);
+    for (int k = 0; k < nameCount; k++, y += d->nameLineH)
+        AddText(&s, d->nameX, y, OV_FONT_SMALL, got ? d->nameOn : d->nameOff, nameLines[k]);
+
+    y += d->descGap;
+    int room = (d->bottom - y) / d->descLineH;
+    room = room > DETAIL_LINES ? DETAIL_LINES : room;
+    if (partsTotal[i] > 0 && room > d->partLines)
+        room = d->partLines;                // leave the rest for its parts
+    bool progressShown = partsTotal[i] == 0 && MeasuredText(i, got, true, measured, sizeof(measured));
+    if (progressShown && d->measuredRight == 0 && room > 1)
+        room--;                             // a line for its progress
+    int lineCount = Wrap(descriptions[i][0] != '\0' ? descriptions[i] : "No description.", d->nameWidth, lines,
+                         room > 0 ? room : 1);
+    for (int k = 0; k < lineCount; k++, y += d->descLineH)
+        AddText(&s, d->nameX, y, OV_FONT_SMALL, d->desc, lines[k]);
+
+    if (progressShown)
+    {
+        snprintf(measuredLine, sizeof(measuredLine), "Progress: %s", measured);
+        if (d->measuredRight > 0)
+            AddText(&s, d->measuredRight - Overlay_TextWidth(measuredLine), d->measuredY, OV_FONT_SMALL, d->measured, measuredLine);
+        else
+            AddText(&s, d->nameX, y + 6, OV_FONT_SMALL, d->measured, measuredLine);
+    }
+
+    // Done in parts: how many, then each part, done ones in their colour (two columns when needed).
+    int parts = partsTotal[i] > 0 ? Achievements_PartList(i, partNames, partDone, MAX_PARTS_SHOWN + 1) : 0;
+    if (parts > 0)
+    {
+        int done = 0;
+        for (int k = 0; k < parts; k++)
+            done += partDone[k];
+        y += d->partsGap;
+        snprintf(partsHeading, sizeof(partsHeading), "Parts: %d of %d done", done, partsTotal[i]);
+        AddText(&s, d->nameX, y, OV_FONT_SMALL, d->partsHeading, partsHeading);
+        y += d->descLineH + 2;
+        int rows = (d->bottom - y) / d->descLineH;
+        if (rows > 0)
+        {
+            int columns = parts > rows ? 2 : 1;
+            int shown = parts < rows * columns ? parts : rows * columns;
+            int itemsLeft = (int)OVERLAY_MAX_ITEMS - (int)s.n;
+            shown = shown > itemsLeft ? itemsLeft : shown;
+            shown = shown > MAX_PARTS_SHOWN ? MAX_PARTS_SHOWN : shown;
+            int perColumn = (shown + columns - 1) / columns, columnW = d->nameWidth / columns;
+            for (int k = 0; k < shown; k++)
+            {
+                bool more = k == shown - 1 && shown < partsTotal[i];
+                if (more)
+                    snprintf(partText[k], LINE_CHARS, "and %d more", partsTotal[i] - k);
+                else
+                    Overlay_Ellipsize(partText[k], LINE_CHARS, partNames[k], columnW - 8);
+                AddText(&s, d->nameX + (k / perColumn) * columnW, y + (k % perColumn) * d->descLineH, OV_FONT_SMALL,
+                        !more && partDone[k] ? d->partDone : d->partOpen, partText[k]);
+            }
+        }
+    }
+    Overlay_DrawScreen(items, s.n);
+}
+
+// The look's "not loaded" screen: why, then what to do, centred.
+static void DrawLookBlocked(const char *why, const char *advice)
+{
+    static OverlayItem  items[OVERLAY_MAX_ITEMS];
+    static char         lines[3][LINE_CHARS], adviceLines[2][LINE_CHARS];
+    static const char   title[] = "Achievements aren't loaded";
+    const OvBlocked    *b = &s_look.layout->blocked;
+    Screen              s = { items, 0, 0, 0 };
+
+    AddImage(&s, OV_IMAGE_BLOCKED, 0, 0);
+    if (b->iconY >= 0)
+        AddPicture(&s, (WIDTH - OVERLAY_ICON_SIZE) / 2, b->iconY, OVERLAY_ICON_SIZE, -1, false, true);
+    AddText(&s, (WIDTH - Overlay_TextWidth(title)) / 2, b->titleY, OV_FONT_SMALL, b->title, title);
+    int y = b->textY;
+    int count = Wrap(why, b->width, lines, 3);
+    for (int k = 0; k < count; k++, y += b->lineH)
+        AddText(&s, (WIDTH - Overlay_TextWidth(lines[k])) / 2, y, OV_FONT_SMALL, b->text, lines[k]);
+    y += b->gap;
+    count = advice != NULL ? Wrap(advice, b->width, adviceLines, 2) : 0;
+    for (int k = 0; k < count; k++, y += b->lineH)
+        AddText(&s, (WIDTH - Overlay_TextWidth(adviceLines[k])) / 2, y, OV_FONT_SMALL, b->text, adviceLines[k]);
+    Overlay_DrawScreen(items, s.n);
+}
+
+// Reads the theme's look for the menu (none: the tracker's own), its pictures' room, and the list's
+// geometry.
+static void LoadLook(void)
+{
+    const char *why;
+    s_hasLook = Look_Load(&s_look, true, &why);
+    if (s_hasLook)
+    {
+        int iconSize = s_look.layout->list.iconSize;
+        s_iconPixels = malloc((size_t)(LOOK_ROW_SLOTS * iconSize * iconSize + OVERLAY_ICON_SIZE * OVERLAY_ICON_SIZE) * 4);
+        if (s_iconPixels == NULL)
+        {
+            Look_Free(&s_look);
+            s_hasLook = false;
+        }
+    }
+    if (s_hasLook)
+    {
+        const OvList *li = &s_look.layout->list;
+        s_geo = (Geometry){ li->top, li->pitch, li->view, li->view / li->pitch };
+        Overlay_SetLook(&s_look.pack, s_look.layout);
+        for (int k = 0; k <= LOOK_ROW_SLOTS; k++)
+            s_slotKey[k] = -1;              // no pictures made yet
+        memset(s_slotUsed, 0, sizeof(s_slotUsed));
+        s_slotClock = 0;
+    }
+    else
+        s_geo = (Geometry){ PROGRESS_H, BOX_H, LIST_H, BOX_ROWS };
+    s_lastHadLook = s_hasLook;
+}
+
+static void FreeLook(void)
+{
+    Overlay_SetLook(NULL, NULL);
+    Look_Free(&s_look);
+    free(s_iconPixels);
+    s_iconPixels = NULL;
+    s_hasLook = false;
+}
+
 // scroll is in pixels, so a drag can stop between two boxes. The selected box has a
 // white outline.
 static void Draw(const char **names, const char **descriptions, const u16 *points, const bool *unlocked,
@@ -385,7 +970,7 @@ static void Draw(const char **names, const char **descriptions, const u16 *point
         if (parts)
             snprintf(boxParts[row], sizeof(boxParts[row]), "%u/%u", partsDone[i], partsTotal[i]);
         else            // measured progress ("4,200/5,000") goes where parts would
-            parts = Achievements_MeasuredTextAt(i, false, boxParts[row], sizeof(boxParts[row]));
+            parts = MeasuredText(i, got, false, boxParts[row], sizeof(boxParts[row]));
         if (parts)
         {
             nameEnd -= Overlay_TextWidth(boxParts[row]) + 8;
@@ -399,6 +984,7 @@ static void Draw(const char **names, const char **descriptions, const u16 *point
         if (i == selected)
             items[n++] = (OverlayItem){ SELECT_X, y, SELECT_W, BOX_H, WHITE, NULL, NULL, SELECT_LINE, SELECT_RADIUS };
         items[n++] = (OverlayItem){ BOX_ICON_X, y + (BOX_H - OVERLAY_ICON_SIZE) / 2, 0, 0, WHITE, NULL, Picture(i, got), 0, 0 };
+        items[n - 1].tag = PictureTag(i, got);
         items[n++] = (OverlayItem){ BOX_TEXT_X, y + 6, 0, 0, got ? GREEN : WHITE, boxName[row], NULL, 0, 0 };
         items[n++] = (OverlayItem){ pointsX, y + 6, 0, 0, got ? GOLD : GREY, boxPoints[row], NULL, 0, 0 };
         if (warn)
@@ -412,8 +998,7 @@ static void Draw(const char **names, const char **descriptions, const u16 *point
     // The header goes on last, so a box scrolling off the top slides under it. Unlocks
     // on the left, score on the right, the progress bar between them.
     items[n++] = (OverlayItem){ 0, 0, WIDTH, PROGRESS_H, BLACK, NULL, NULL, 0, 0 };
-    Achievements_Progress(&done, &total);
-    Achievements_Score(&earned, &available);
+    done = s_unlockedCount, total = s_listedCount, earned = s_earned, available = s_pointsTotal;
     snprintf(progress, sizeof(progress), "%d/%d unlocked", done, total);
     snprintf(score, sizeof(score), "%d/%d pts", earned, available);
     int left = MARGIN + Overlay_TextWidth(progress) + 8;
@@ -440,6 +1025,25 @@ static void Draw(const char **names, const char **descriptions, const u16 *point
         items[n++] = (OverlayItem){ 3, PROGRESS_H, 3, track, SCROLLBAR, NULL, NULL, 0, 0 };
 
     Overlay_DrawScreen(items, n);
+}
+
+// Microseconds as "12.3" (milliseconds).
+static const char *Ms(char *out, u32 us)
+{
+    snprintf(out, 16, "%lu.%lu", (unsigned long)(us / 1000), (unsigned long)(us % 1000 / 100));
+    return out;
+}
+
+void Menu_Stats(char *out, size_t size)
+{
+    u32  n = s_drawStats.draws ? s_drawStats.draws : 1;
+    char t[6][16];
+    snprintf(out, size, "%lu draws, avg %s ms (screen %s, flush %s, picture reads %s, shrinking %s; %lu of 240 rows), "
+             "max %s ms, %lu with nothing new%s, %s, %lu KB free", (unsigned long)s_drawStats.draws,
+             Ms(t[0], s_drawStats.totalUs / n), Ms(t[1], s_drawStats.screenUs / n), Ms(t[2], s_drawStats.flushUs / n),
+             Ms(t[3], s_drawStats.readUs / n), Ms(t[4], s_drawStats.shrinkUs / n), (unsigned long)(s_drawStats.rows / n),
+             Ms(t[5], s_drawStats.maxUs), (unsigned long)s_drawStats.unchanged, s_lastHadLook ? ", the theme's look" : "",
+             s_hadSounds ? "sounds" : "no sounds", (unsigned long)(s_freeOpen / 1024));
 }
 
 // Touch doesn't need ir:rst, and hidExit would shut it down for the game (New 3DS: ZL, ZR, C-Stick).
@@ -538,10 +1142,10 @@ static void FreeGameIcons(void)
 // The scroll (in whole boxes) that keeps box `selected` on the screen, starting from scroll.
 static int ScrollToShow(int scroll, int selected)
 {
-    if (selected * BOX_H < scroll)
-        return selected * BOX_H;
-    if ((selected + 1) * BOX_H > scroll + LIST_H)
-        return (selected + 1) * BOX_H - LIST_H;
+    if (selected * s_geo.pitch < scroll)
+        return selected * s_geo.pitch;
+    if ((selected + 1) * s_geo.pitch > scroll + s_geo.view)
+        return (selected + 1) * s_geo.pitch - s_geo.view;
     return scroll;
 }
 
@@ -550,10 +1154,10 @@ static int Direction(u32 keys)
 {
     if (keys & KEY_DUP)     return -1;
     if (keys & KEY_DDOWN)   return 1;
-    if (keys & KEY_DLEFT)   return -(int)BOX_ROWS;
-    if (keys & KEY_DRIGHT)  return BOX_ROWS;
-    if (keys & KEY_L)       return -(int)BOX_ROWS;
-    if (keys & KEY_R)       return BOX_ROWS;
+    if (keys & KEY_DLEFT)   return -s_geo.rows;
+    if (keys & KEY_DRIGHT)  return s_geo.rows;
+    if (keys & KEY_L)       return -s_geo.rows;
+    if (keys & KEY_R)       return s_geo.rows;
     return 0;
 }
 
@@ -564,14 +1168,17 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
     static bool         unlocked[MAX_ACHIEVEMENTS], missable[MAX_ACHIEVEMENTS];
     static u8           partsDone[MAX_ACHIEVEMENTS], partsTotal[MAX_ACHIEVEMENTS];
 
+    memset(&s_drawStats, 0, sizeof(s_drawStats));
     // Blocked: no list, so nothing to select, open or scroll.
     int count = blockedWhy != NULL ? 0 : Achievements_List(names, unlocked, MAX_ACHIEVEMENTS);
     Achievements_Descriptions(descriptions, MAX_ACHIEVEMENTS);
     Achievements_Points(points, MAX_ACHIEVEMENTS);
     Achievements_Missable(missable, MAX_ACHIEVEMENTS);
     Achievements_Parts(partsDone, partsTotal, MAX_ACHIEVEMENTS);
+    CountUp(count);
     LoadGameIcons(titleId, ids, Achievements_Ids(ids, MAX_ACHIEVEMENTS) == count ? count : 0);
-    int maxScroll = count > BOX_ROWS ? (count - BOX_ROWS) * BOX_H : 0;
+    LoadLook();
+    int maxScroll = count > s_geo.rows ? (count - s_geo.rows) * s_geo.pitch : 0;
 
     // Touch comes from the HID service; without it the buttons still work. Not
     // blocking: the service's port can be full.
@@ -584,9 +1191,21 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
     {
         if (hasTouch)
             hidExit();
+        FreeLook();
         FreeGameIcons();
+        FreeCounts();
         return false;
     }
+
+    // The app's sounds (sfx.h), as in its own list: these are in memory while the menu is open.
+    static const SfxId LIST_SOUNDS[] = { SFX_TICK, SFX_SELECT, SFX_BACK, SFX_BUMP };   // the first ones first
+    static const SfxId BLOCKED_SOUNDS[] = { SFX_ERROR, SFX_BACK };
+    if (blockedWhy != NULL)
+        s_hadSounds = Sfx_Load(BLOCKED_SOUNDS, sizeof(BLOCKED_SOUNDS) / sizeof(BLOCKED_SOUNDS[0]), "menu");
+    else
+        s_hadSounds = Sfx_Load(LIST_SOUNDS, sizeof(LIST_SOUNDS) / sizeof(LIST_SOUNDS[0]), "menu");
+    s_freeOpen = Heap_SystemFree();     // what's left with the look, pictures and sounds loaded
+    Sfx_Play(blockedWhy != NULL ? SFX_ERROR : SFX_SELECT);
 
     int     scroll = 0;             // in pixels
     int     selected = 0;           // the achievement with the white outline
@@ -618,6 +1237,7 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
                 break;
             details = false;
             redraw = true;
+            Sfx_Play(SFX_BACK);
         }
 
         // A shows the selected achievement in full (the hotkey's own A isn't a press).
@@ -626,13 +1246,16 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             details = true;
             touching = false;
             redraw = true;
+            Sfx_Play(SFX_SELECT);
         }
 
-        int move = 0;
+        int  move = 0;
+        bool fresh = false;         // pressed now, not repeating while held
         if (pressed & DIRECTION_KEYS)
         {
             move = Direction(pressed);
             repeatAt = now + 400;
+            fresh = true;
         }
         else if ((held & DIRECTION_KEYS) && repeatAt != 0 && now >= repeatAt)
         {
@@ -647,7 +1270,7 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
         if (move != 0 && count > 0)
         {
             int  was = selected;
-            bool page = move == (int)BOX_ROWS || move == -(int)BOX_ROWS;
+            bool page = move == s_geo.rows || move == -s_geo.rows;
             if (details)
             {
                 if (!page)
@@ -655,9 +1278,10 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             }
             else
             {
-                int firstShown = (scroll + BOX_H - 1) / BOX_H, lastShown = (scroll + LIST_H) / BOX_H - 1;
+                const int pitch = s_geo.pitch;
+                int firstShown = (scroll + pitch - 1) / pitch, lastShown = (scroll + s_geo.view) / pitch - 1;
                 if (page)
-                    next = ((scroll + BOX_H / 2) / BOX_H + move) * BOX_H;
+                    next = ((scroll + pitch / 2) / pitch + move) * pitch;
                 if (!page && selected < firstShown)
                     selected = firstShown;          // dragged off the screen: start from what's shown
                 else if (!page && selected > lastShown)
@@ -668,7 +1292,12 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             selected = selected < 0 ? 0 : selected > count - 1 ? count - 1 : selected;
             next = ScrollToShow(next, selected);
             if (selected != was)
+            {
                 redraw = true;
+                Sfx_Play(SFX_TICK);
+            }
+            else if (fresh && !(details && page))
+                Sfx_Play(SFX_BUMP);         // already the first or last (not while held: it would repeat)
         }
 
         // Dragging on the touch screen moves the list with the stylus; a tap (a touch that
@@ -685,6 +1314,7 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
                 {
                     details = false;
                     redraw = true;
+                    Sfx_Play(SFX_BACK);
                 }
                 else
                 {
@@ -703,12 +1333,13 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             if (touching && (up & KEY_TOUCH))
             {
                 touching = false;
-                int i = (scroll + touchY - PROGRESS_H) / BOX_H;
-                if (!touchMoved && touchY >= PROGRESS_H && i < count)
+                int i = (scroll + touchY - s_geo.top) / s_geo.pitch;
+                if (!touchMoved && touchY >= s_geo.top && touchY < s_geo.top + s_geo.view && i < count)
                 {
                     selected = i;
                     details = true;
                     redraw = true;
+                    Sfx_Play(SFX_SELECT);
                 }
             }
         }
@@ -723,15 +1354,36 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             redraw = true;
         }
 
-        u32 buffer = Overlay_Buffer();
-        if (redraw || buffer != lastBuffer || now - lastDraw >= REDRAW_MS)
+        // Only what changed is drawn again (overlay.c), except every so often, in case something else
+        // wrote over the screen, and when it's another buffer.
+        u32  buffer = Overlay_Buffer();
+        bool again = buffer != lastBuffer || now - lastDraw >= (s_hasLook ? LOOK_REDRAW_MS : REDRAW_MS);
+        if (redraw || again)
         {
-            if (blockedWhy != NULL)
+            u64 drawStart = svcGetSystemTick();
+            if (again)
+                Overlay_ForgetScreen(false);
+            if (blockedWhy != NULL && s_hasLook)
+                DrawLookBlocked(blockedWhy, blockedAdvice);
+            else if (blockedWhy != NULL)
                 DrawBlocked(blockedWhy, blockedAdvice);
+            else if (details && s_hasLook)
+                DrawLookDetails(names, descriptions, points, unlocked, missable, partsTotal, count, selected);
             else if (details)
                 DrawDetails(names, descriptions, points, unlocked, missable, partsTotal, count, selected);
+            else if (s_hasLook)
+                DrawLook(names, descriptions, points, unlocked, missable, partsDone, partsTotal, count, scroll, selected);
             else
                 Draw(names, descriptions, points, unlocked, missable, partsDone, partsTotal, count, scroll, selected);
+            u32 us = MicrosecondsSince(drawStart), screenUs, flushUs, rows;
+            Overlay_ScreenTimes(&screenUs, &flushUs, &rows);
+            s_drawStats.draws++;
+            s_drawStats.totalUs += us;
+            s_drawStats.maxUs = us > s_drawStats.maxUs ? us : s_drawStats.maxUs;
+            s_drawStats.screenUs += screenUs;
+            s_drawStats.flushUs += flushUs;
+            s_drawStats.rows += rows;
+            s_drawStats.unchanged += rows == 0;
             redraw = false;
             lastBuffer = buffer;
             lastDraw = now;
@@ -740,12 +1392,17 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
     }
 
     // Keeps the buttons that closed the menu from reaching the game.
+    Sfx_Play(SFX_BACK);
     while (Buttons() != 0)
         svcSleepThread(TICK_NS);
 
     if (hasTouch)
         hidExit();
     svcControlProcess(game, PROCESSOP_SCHEDULE_THREADS, 0, 0);
+    Overlay_ForgetScreen(true);
+    FreeLook();
     FreeGameIcons();
+    FreeCounts();
+    Sfx_Release();          // freed once the last sound is over (main.c's Sfx_Poll)
     return true;
 }

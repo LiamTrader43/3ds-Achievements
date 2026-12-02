@@ -138,6 +138,9 @@ extern const ThemeApi *theme_api;
 #define Theme_SetFlags          (theme_api->Theme_SetFlags)
 #define Draw_Pixels             (theme_api->Draw_Pixels)
 #endif
+#if THEME_MODULE_API >= 8
+#define Theme_SetOverlay        (theme_api->Theme_SetOverlay)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

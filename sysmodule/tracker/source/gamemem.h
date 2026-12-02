@@ -37,6 +37,11 @@ typedef struct
 bool    GameMem_Acquire(void);
 void    GameMem_Release(void);
 
+// Gives back the copies' memory between polls but keeps the plan (the pages to copy): for
+// the in-game list, which pauses the game, so its pictures and sounds have room. The next
+// GameMem_BeginPoll takes it again (and skips the poll while it can't).
+void    GameMem_FreeCopies(void);
+
 // Starts a poll of the game process (handle open for the whole poll, pid to tell a
 // new or restarted game apart) and copies the pages the last poll read. False: the
 // game's memory can't be read right now (or there's no memory for the copies); skip

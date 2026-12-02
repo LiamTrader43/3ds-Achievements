@@ -2,6 +2,8 @@
 // the console's DSP with libctru's ndsp. That needs the DSP firmware /3ds/dspfirm.cdc (made by
 // DSP1): without it the app stays silent. The Sounds setting picks a set, or none:
 // /achievements/sounds.txt holds its id or "off"; without it the app uses SOUND_SET_DEFAULT.
+// The set's sounds for games are saved for the tracker too (sound_file.h), which plays them
+// through CSND, so games get them even without dspfirm.cdc.
 #ifndef SOUND_H
 #define SOUND_H
 
