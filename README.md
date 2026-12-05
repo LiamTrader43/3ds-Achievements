@@ -2,7 +2,7 @@
 
 Achievements for Nintendo 3DS games, on real hardware with [Luma3DS](https://github.com/LumaTeam/Luma3DS).
 
-A background module watches the running game's memory. When you earn an achievement, it saves the unlock, shows a banner on the bottom screen and turns the notification light gold. When more than three unlock at once, such as when you load a save that has already done them, they share one banner. A companion app lists every game and achievement, in 3D on the top screen, downloads new ones from this repository, makes an image of your progress to share, and turns your achievement points into Play Coins to spend on new themes. Your games aren't modified.
+A background module watches the running game's memory. When you earn an achievement, it saves the unlock, shows a banner on the bottom screen, plays a sound and turns the notification light gold. When more than three unlock at once, such as when you load a save that has already done them, they share one banner. A companion app lists every game and achievement, in 3D on the top screen, downloads new ones from this repository, makes an image of your progress to share, and turns your achievement points into Play Coins to spend on new themes. Your games aren't modified.
 
 Questions, bug reports and news: join the [Discord server](https://discord.gg/MWZKkPytYc).
 
@@ -46,7 +46,7 @@ Since version 1.4.0, the app updates itself. When a new release is out, it offer
 | Drag the touch screen | Scroll achievements |
 | A, or tap an achievement | Show it in full: the whole name and description, and for one done in parts, which parts are done (B or a tap goes back, Up/Down show the next ones) |
 | L / R | Jump a page |
-| X | Settings: the tracker, starting it with the console, patched games, the in-game menu buttons and the theme |
+| X | Settings: the tracker, starting it with the console, patched games, the in-game menu buttons, the theme and the sounds |
 | Y | Share the open game's progress (A saves the image to the SD card, B goes back) |
 | 3D slider | Depth on the top screen: the game's art sits behind the screen and the selected game comes forward |
 | START | Exit |
@@ -55,7 +55,7 @@ The prompts in the bottom corners of the touch screen, like **B: Back** and **A:
 
 <img src="assets/screenshots/details-app.png" alt="One achievement in full: Top Marks, locked, 10 points, 4 of 90, with its description and its parts: 5 of World 1's 7 Goal Pole tops grabbed, the done ones in green, and B: Back in the corner" width="400">
 
-In a game, press **R + A + Left** to pause and see your achievements (you can pick other buttons in the settings, under **Menu buttons**). It works like the app's list: Up/Down select an achievement, L/R (or Left/Right) jump a page, and A or a tap shows the selected one in full (B or a tap goes back). B or SELECT closes the list.
+In a game, press **R + A + Left** to pause and see your achievements (you can pick other buttons in the settings, under **Menu buttons**). It works like the app's list: Up/Down select an achievement, L/R (or Left/Right) jump a page, and A or a tap shows the selected one in full (B or a tap goes back). B or SELECT closes the list. The list and the banners look like the theme you chose in the app and play the sounds you chose there.
 
 **Sharing:** with a game open, press Y to make an image of your progress in it. With the 3DS on Wi-Fi, scan the QR code on the bottom screen with a phone on the same network. A page opens with the image and a **Save image** button; on an iPhone, touch and hold the image to save it to Photos. The 3DS sends it itself, so nothing is uploaded anywhere. Press A to save the image on the SD card instead, in `/achievements/share/`.
 
@@ -73,9 +73,9 @@ Press X for the settings. **Tracker** turns the tracker on or off, **Start with 
 
 **Menu buttons** changes the buttons that open the list in a game: press A, then hold 2 to 4 buttons until the bar fills (B alone cancels). Buttons that Luma's Rosalina menu uses can't be chosen, and if the ones you hold could get in the way while playing, such as only 2 buttons or L + R + Start, the app says why and asks before using them.
 
-**Sounds** chooses how the app sounds as you move around and open things: **Air** (the default: soft pops and airy whooshes), **Felt** (muted wooden taps), **Glass** (soft bell tones), **String** (plucked guitar strings) or **Chip** (square waves like an old handheld), or **Off**. Press A on it, pick one and you hear it straight away. Sounds need the 3DS's DSP firmware, `/3ds/dspfirm.cdc` on the SD card, which most setups already have (the DSP1 app makes it). Without it the app stays silent and the setting tells you the file is missing.
+**Sounds** chooses how the app sounds as you move around and open things, and what you hear in games when a banner shows or you use the list: **Air** (the default: soft pops and airy whooshes), **Felt** (muted wooden taps), **Glass** (soft bell tones), **String** (plucked guitar strings) or **Chip** (square waves like an old handheld), or **Off**. Press A on it, pick one and you hear it straight away. Sounds need the 3DS's DSP firmware, `/3ds/dspfirm.cdc` on the SD card, which most setups already have (the DSP1 app makes it). Without it the app stays silent and the setting tells you the file is missing; games still play the sounds, since they don't need it.
 
-**Theme** opens the list of themes: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store.
+**Theme** opens the list of themes: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store. The banners and the list in games take on the theme's look too.
 
 | Settings (X) | Choosing a theme |
 |---|---|
@@ -151,7 +151,7 @@ The store's files in `achievements/store/` are encrypted, and only builds made w
 - [zlib](https://zlib.net/) (zlib): compression for curl and the share image
 - [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library) v1.8.0, Copyright (c) Project Nayuki (MIT): the share screen's QR code
 
-**Fonts:** [Inter](https://rsms.me/inter/), Copyright 2016 The Inter Project Authors (SIL Open Font License 1.1, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt)): the Modern theme, the banner, the in-game list and the share image. The 3DS theme uses the console's own system font, read from the 3DS; none of it comes with the app.
+**Fonts:** [Inter](https://rsms.me/inter/), Copyright 2016 The Inter Project Authors (SIL Open Font License 1.1, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt)): the Modern theme, in the app and in games, and the share image. The 3DS theme uses the console's own system font, read from the 3DS, in the app and in games; none of it comes with the app.
 
 **Achievements:** the Ocarina of Time 3D names, descriptions and points come from the community's [RetroAchievements set](https://retroachievements.org/game/10113). The conditions were rewritten for the 3DS version. The Mario Kart 7 set was made for this project, with RetroAchievements' Mario Kart Wii set as inspiration, and so was the New Super Mario Bros. 2 set, inspired by RetroAchievements' New Super Mario Bros. and New Super Mario Bros. Wii sets.
 
