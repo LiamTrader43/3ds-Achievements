@@ -8,7 +8,7 @@ Questions, bug reports and news: join the [Discord server](https://discord.gg/MW
 
 | Choosing a game | Its achievements (A) |
 |---|---|
-| <img src="assets/screenshots/app.png" alt="The app with Mario Kart 7 chosen in the row of games over the game's art, next to Ocarina of Time 3D and the store's tile at the end of the row, and on the bottom screen its progress: 19 of 105 achievements, 107 of 814 points, the three latest unlocks with their pictures, and totals for all games" width="400"> | <img src="assets/screenshots/achievements.png" alt="Mario Kart 7 opened: 19 of 105 unlocked and 107 of 814 points along the top of the bottom screen, then its achievements with their pictures: the 50cc Mushroom and Flower Cups unlocked in green, the Star Cup locked in grey, the first one selected" width="400"> |
+| <img src="assets/screenshots/app.png" alt="The app with New Super Mario Bros. 2 chosen in the row of games over the game's art, between Mario Kart 7 and Ocarina of Time 3D, with the store's tile at the end of the row, and on the bottom screen its progress: 12 of 90 achievements, 56 of 643 points, the three latest unlocks with their pictures, and totals for all games" width="400"> | <img src="assets/screenshots/achievements.png" alt="New Super Mario Bros. 2 opened: 12 of 90 unlocked and 56 of 643 points along the top of the bottom screen, then its achievements with their pictures: Roy Rolled Back and First Fortune unlocked in green, Off the Beaten Path locked in grey, the first one selected" width="400"> |
 
 ## Supported games
 
@@ -16,11 +16,13 @@ Questions, bug reports and news: join the [Discord server](https://discord.gg/MW
 |---|---|---|
 | The Legend of Zelda: Ocarina of Time 3D | USA, Europe, Japan | 97 (690 points) |
 | Mario Kart 7 | USA, Europe, Japan (version 1.2) | 105 (814 points) |
+| New Super Mario Bros. 2 | USA, Europe, Japan (also the Gold and Special Editions) | 90 (643 points) |
 
-A game's regions share one achievement list and your progress, and every achievement has its own picture.
+A game's regions and editions share one achievement list and your progress, and every achievement has its own picture.
 
 - **Ocarina of Time 3D:** a port of the RetroAchievements set for the N64 original. Many of its conditions were tested with recordings and simulated play rather than a full playthrough, so some may need fixes.
 - **Mario Kart 7:** every cup in every class including Mirror, three-star rankings, characters and kart parts, coin totals, all 32 Expert Staff Ghosts, Balloon Battle and Coin Runners won on every battle course, and challenges in races like winning without spinning out, without picking up an item, or from 8th place on the final lap. It needs the game's free 1.2 update: on an older version the start banner says so and achievements stay off. They're also off while the CTGP-7 plugin runs, since it keeps its own save.
+- **New Super Mario Bros. 2:** every Koopaling, Bowser and Dry Bowser, also without getting hurt; each world's Star Coins (Moon Coins in World Star), exits including the secret ones, and Goal Pole tops; towers without a hit and Ghost Houses as Mini Mario; coin goals and time trials on chosen courses; every Rainbow Course; coin totals up to 1,000,000; and extras like beating Bowser as Mini Mario, wearing a Gold Block, or smashing through a Goal Pole as Mega Mario.
 
 ## Installation
 
@@ -51,7 +53,7 @@ Since version 1.4.0, the app updates itself. When a new release is out, it offer
 
 The prompts in the bottom corners of the touch screen, like **B: Back** and **A: Open**, can be tapped too. While you choose a game, the bottom screen shows how far you are in it: achievements, points, your three latest unlocks, and totals for all your games.
 
-<img src="assets/screenshots/details-app.png" alt="One achievement in full: Pop Tour, locked, 10 points, 103 of 105, with its description and its parts: 3 of 6 battle courses won, the done ones in green, and B: Back in the corner" width="400">
+<img src="assets/screenshots/details-app.png" alt="One achievement in full: Top Marks, locked, 10 points, 4 of 90, with its description and its parts: 5 of World 1's 7 Goal Pole tops grabbed, the done ones in green, and B: Back in the corner" width="400">
 
 In a game, press **R + A + Left** to pause and see your achievements (you can pick other buttons in the settings, under **Menu buttons**). It works like the app's list: Up/Down select an achievement, L/R (or Left/Right) jump a page, and A or a tap shows the selected one in full (B or a tap goes back). B or SELECT closes the list.
 
@@ -59,7 +61,7 @@ In a game, press **R + A + Left** to pause and see your achievements (you can pi
 
 | The share screen (Y) | The image you get |
 |---|---|
-| <img src="assets/screenshots/share.png" alt="The share screen: the image on the top screen, and on the bottom a QR code to scan with a phone, the link it opens, and A: Save to SD, B: Back" width="400"> | <img src="assets/screenshots/share-image.png" alt="The shared image: 3DS Achievements, the Mario Kart 7 icon in a gold frame over the game's art, its name, and a progress bar with 19/105" width="400"> |
+| <img src="assets/screenshots/share.png" alt="The share screen: the image on the top screen, and on the bottom a QR code to scan with a phone, the link it opens, and A: Save to SD, B: Back" width="400"> | <img src="assets/screenshots/share-image.png" alt="The shared image: 3DS Achievements, the New Super Mario Bros. 2 icon in a gold frame over the game's art, its name, and a progress bar with 12/90" width="400"> |
 
 When you open the app on Wi-Fi, it checks this repository's `main` branch and asks before downloading new games, achievements or things for the store.
 
@@ -93,7 +95,7 @@ Spend them in the store, the last tile in the row of games. Highlight it to see 
 
 | The store | Buying (A) |
 |---|---|
-| <img src="assets/screenshots/store.png" alt="The store selected at the end of the row, with 135 Play Coins, and on the bottom screen its items: the DS theme for 100 Play Coins" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
+| <img src="assets/screenshots/store.png" alt="The store selected at the end of the row, with 135 Play Coins, and on the bottom screen its items: the DS and GameCube themes for 100 Play Coins each" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
 
 ## Reporting a bug
 
@@ -151,9 +153,9 @@ The store's files in `achievements/store/` are encrypted, and only builds made w
 
 **Fonts:** [Inter](https://rsms.me/inter/), Copyright 2016 The Inter Project Authors (SIL Open Font License 1.1, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt)): the Modern theme, the banner, the in-game list and the share image. The 3DS theme uses the console's own system font, read from the 3DS; none of it comes with the app.
 
-**Achievements:** the Ocarina of Time 3D names, descriptions and points come from the community's [RetroAchievements set](https://retroachievements.org/game/10113). The conditions were rewritten for the 3DS version. The Mario Kart 7 set was made for this project, with RetroAchievements' Mario Kart Wii set as inspiration.
+**Achievements:** the Ocarina of Time 3D names, descriptions and points come from the community's [RetroAchievements set](https://retroachievements.org/game/10113). The conditions were rewritten for the 3DS version. The Mario Kart 7 set was made for this project, with RetroAchievements' Mario Kart Wii set as inspiration, and so was the New Super Mario Bros. 2 set, inspired by RetroAchievements' New Super Mario Bros. and New Super Mario Bros. Wii sets.
 
-**Research:** [zeldaret/oot](https://github.com/zeldaret/oot), the OoT3D Randomizer project, and [OcarinaCTRComposer](https://github.com/samaBR85/OcarinaCTRComposer) for Ocarina of Time 3D; for Mario Kart 7, the CTGP-7 project's published source, [mk7re](https://github.com/mk7re/MK7-Memory)'s memory maps and scripts, the save editors by marcrobledo, CyberYoshi64 and hax0kartik, and SFC-hacker's Mario Kart 7 Plugin Deluxe.
+**Research:** [zeldaret/oot](https://github.com/zeldaret/oot), the OoT3D Randomizer project, and [OcarinaCTRComposer](https://github.com/samaBR85/OcarinaCTRComposer) for Ocarina of Time 3D; for Mario Kart 7, the CTGP-7 project's published source, [mk7re](https://github.com/mk7re/MK7-Memory)'s memory maps and scripts, the save editors by marcrobledo, CyberYoshi64 and hax0kartik, and SFC-hacker's Mario Kart 7 Plugin Deluxe; for New Super Mario Bros. 2, KDb's RAM notes and Action Replay codes ([N3DS-Cheat-Codes](https://github.com/KimDebroye/N3DS-Cheat-Codes)), the [CTRPF AR cheat database](https://github.com/iSharingan/CTRPF-AR-CHEAT-CODES), [BigRedEditor](https://github.com/ExplosBlue/BigRedEditor)'s save layout, and the [Super Mario Wiki](https://www.mariowiki.com/).
 
 **Art and sound:** game icons, titles, character art, the Triforce and the achievement pictures (made from each game's own art) belong to Nintendo. The logo, the banner sound and the app's sound effects were made for this project.
 
@@ -161,4 +163,4 @@ The store's files in `achievements/store/` are encrypted, and only builds made w
 
 GPLv3; see [LICENSE](LICENSE). Bundled third-party code keeps its own license.
 
-This is an unofficial fan project, not affiliated with or endorsed by Nintendo or RetroAchievements. Unlocks stay on your SD card and don't appear on a RetroAchievements profile. Nintendo 3DS, The Legend of Zelda, Ocarina of Time and Mario Kart are trademarks of Nintendo.
+This is an unofficial fan project, not affiliated with or endorsed by Nintendo or RetroAchievements. Unlocks stay on your SD card and don't appear on a RetroAchievements profile. Nintendo 3DS, The Legend of Zelda, Ocarina of Time, Mario Kart and New Super Mario Bros. are trademarks of Nintendo.

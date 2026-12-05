@@ -1,0 +1,8 @@
+# New Super Mario Bros. 2 Special Edition (Europe, CTR-P-BMAP): the standard edition's achievements and progress.
+# Its static variables sit where USA Gold Edition's do (code lined up 2026-11-23); the objects they point to
+# are laid out the same.
+game  000400000007AE00
+shift 0x005E1E88 0x005E1E88 +0x1000     # course objects / boss battle manager
+shift 0x005E6130 0x005E6288 +0x1028     # player info, player, level block
+shift 0x005E8AC8 0x005E8AC8 +0x1030     # timed events (red coin rings)
+shift 0x005EC298 0x005EE868 +0x1070     # save manager, game state

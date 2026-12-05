@@ -1,0 +1,3 @@
+# New Super Mario Bros. 2 (Japan, CTR-P-ABEJ): the USA game's achievements and progress.
+# Its code reads the same static addresses as the USA build (code lined up 2026-11-23), so nothing moves.
+game  000400000007AE00
