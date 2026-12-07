@@ -66,10 +66,11 @@ enum { DRAW_FONT_INTER = 0, DRAW_FONT_SYSTEM = 1 };
 // time it's asked for (Inter if it can't be). Returns the face used.
 int     Draw_SetFont(int font);
 
-// The face text is drawn in at scale 1 or 2: its 95 glyphs, ' ' to '~' (font_inter.h's FontGlyph),
+// The face text is drawn in at scale 1 or 2: its CHARS_GLYPHS glyphs (chars.h; font_inter.h's FontGlyph),
 // their pictures and how many bytes those take (for the tracker's copy: overlay_make.c).
 const void *Draw_FontData(int scale, const unsigned char **alpha, unsigned int *alphaBytes);
-// Draws text at scale 1 or 2 in a line whose top is y, cut at maxWidth pixels
+
+// Draws text (one byte a character: chars.h) at scale 1 or 2 in a line whose top is y, cut at maxWidth pixels
 // (0 = screen edge). Returns the width drawn.
 int     Draw_Text(gfxScreen_t screen, int x, int y, int scale, Color color, const char *text, int maxWidth);
 

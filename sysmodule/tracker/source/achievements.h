@@ -136,8 +136,7 @@ void    Achievements_MeasuredText(uint32_t value, uint32_t target, bool percent,
                                   size_t size);
 
 // The game's name from the loaded definitions' "@title <name>" line, shown instead of the title in
-// its SMDH (some cartridges only say "PAPER MARIO"); "" when there's none. ASCII: a character
-// outside it becomes '?'. Up to 64 characters.
+// its SMDH (some cartridges only say "PAPER MARIO"); "" when there's none. Up to 64 characters.
 const char *Achievements_Title(void);
 
 // "@block-plugin <text>" lines in the loaded definitions: while a Luma plugin whose file path

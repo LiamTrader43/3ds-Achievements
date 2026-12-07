@@ -5,7 +5,8 @@
 Defaults: assets/fonts/Inter.ttf (SIL OFL 1.1, see assets/fonts/OFL.txt), weight 500.
 Run from the repo root. Needs Pillow.
 
-Two sets of printable ASCII (32-126): font13 for 13 px lines and font26 for 26 px lines.
+Two sets of the characters text can have (CODES; sysmodule/tracker/source/chars.h: ASCII, then
+Windows-1252's accented letters and marks): font13 for 13 px lines and font26 for 26 px lines.
 Each glyph is an 8-bit coverage image placed from the top of its line, with its advance
 in 1/64 pixel so text keeps the font's own spacing. The app (app/source/draw.c) uses both;
 the tracker's banner and in-game list (sysmodule/tracker/source/overlay.c) use font13 only,
@@ -23,6 +24,8 @@ LINE = 13           # pixels per line at scale 1 (LINE_H in draw.h)
 CAP = 0.69          # a capital letter is this much of a line tall
 BASELINE = 0.77     # the baseline is this far down a line
 SS = 4              # drawn at 4x and shrunk, so glyphs aren't snapped to whole pixels
+# ' ' to '~', then bytes 128 to 255 in Windows-1252 ('?' for the few that are nothing).
+CODES = [chr(c) for c in range(32, 127)] + [bytes([c]).decode("cp1252", "replace").replace("\ufffd", "?") for c in range(128, 256)]
 
 
 def load(cap):
@@ -45,8 +48,7 @@ for line in (LINE, 2 * LINE):
     font = load(round(line * CAP) * SS)
     base = round(line * BASELINE) * SS
     glyphs, alpha = [], bytearray()
-    for code in range(32, 127):
-        ch = chr(code)
+    for ch in CODES:
         left, top, right, bottom = font.getbbox(ch, anchor="ls")
         top, bottom = top + base, bottom + base     # from the top of the line
         x0, y0 = left // SS, top // SS
@@ -78,7 +80,7 @@ with open(OUT, "w", newline="\n") as f:
                 % (line, max(g[0] + g[2] for g in drawn)))
         f.write("#define FONT%d_BOTTOM      %d      // past the lowest image row, from the top of the line\n"
                 % (line, max(g[1] + g[3] for g in drawn)))
-        f.write("__attribute__((unused)) static const FontGlyph font%d_glyphs[95] = {\n" % line)
+        f.write("__attribute__((unused)) static const FontGlyph font%d_glyphs[%d] = {\n" % (line, len(CODES)))
         f.write("".join("    { %d, %d, %d, %d, %d, %d },\n" % g for g in glyphs))
         f.write("};\n__attribute__((unused)) static const unsigned char font%d_alpha[] = {\n" % line)
         for i in range(0, len(alpha), 24):

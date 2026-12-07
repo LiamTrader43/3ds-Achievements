@@ -7,6 +7,7 @@
 
 #include <zlib.h>
 
+#include "chars.h"
 #include "hero.h"
 #include "share_font.h"
 
@@ -233,10 +234,8 @@ static void DrawBackground(uint8_t *rgb, const uint8_t *hero)
 
 static const ShareGlyph *NameGlyph(char ch)
 {
-    unsigned code = (unsigned char)ch;
-    if (code < SHARE_NAME_FIRST || code > SHARE_NAME_LAST)
-        code = '?';
-    return &share_name_glyphs[code - SHARE_NAME_FIRST];
+    _Static_assert(sizeof(share_name_glyphs) / sizeof(share_name_glyphs[0]) == CHARS_GLYPHS, "share_font.h has chars.h's characters");
+    return &share_name_glyphs[Chars_Glyph((unsigned char)ch)];
 }
 
 static const ShareGlyph *CountGlyph(char ch)

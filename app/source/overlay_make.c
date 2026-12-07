@@ -279,10 +279,20 @@ static void PutFont(Out *o, u32 start, int scale, const char *only, u32 *offset,
     OvGlyph              glyphs[OVERLAY_GLYPHS];
     memcpy(glyphs, Draw_FontData(scale, &alpha, &alphaBytes), sizeof(glyphs));
 
-    u8 *kept = malloc(alphaBytes > 0 ? alphaBytes : 1);
-    u32 used = 0;
-    if (kept == NULL)
+    // Every glyph's picture on its own: glyphs can share one (Draw_FontData's), so all of them can take more
+    // than alphaBytes.
+    u32 all = 0, used = 0;
+    for (int c = 0; c < OVERLAY_GLYPHS; c++)
     {
+        OvGlyph *g = &glyphs[c];
+        if (only != NULL && (c >= 95 || strchr(only, 32 + c) == NULL))      // (the first 95 are ' ' to '~')
+            g->w = g->h = 0;
+        all += (u32)g->w * g->h;
+    }
+    u8 *kept = malloc(all > 0 ? all : 1);
+    if (kept == NULL || all > 0xFFFF)           // (more than a glyph's offset can reach)
+    {
+        free(kept);
         o->failed = true;
         return;
     }
@@ -290,8 +300,6 @@ static void PutFont(Out *o, u32 start, int scale, const char *only, u32 *offset,
     {
         OvGlyph *g = &glyphs[c];
         u32 n = (u32)g->w * g->h;
-        if (only != NULL && strchr(only, 32 + c) == NULL)
-            g->w = g->h = 0, n = 0;
         memcpy(kept + used, alpha + g->off, n);
         g->off = (u16)used;
         used += n;

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "chars.h"
 #include "overlay_blend.h"
 #include "../../../app/source/font_inter.h"     // the app's font; only its 13 px set is used here
 
@@ -47,6 +48,7 @@ _Static_assert(BANNER_TEXT_Y + FONT13_BOTTOM < BANNER_HEIGHT - 1, "text stays ab
 _Static_assert(SCREEN_WIDTH - 16 == OVERLAY_BANNER_W, "overlay.h banner width");
 _Static_assert(BANNER_HEIGHT == OVERLAY_BANNER_H, "a look's banner is as tall as the tracker's own");
 _Static_assert(sizeof(OvGlyph) == sizeof(FontGlyph), "a look's glyphs are font_inter.h's");
+_Static_assert(sizeof(font13_glyphs) / sizeof(font13_glyphs[0]) == CHARS_GLYPHS, "font_inter.h has chars.h's characters");
 
 static const Rgb BACKGROUND = { 16, 16, 24 };
 static const Rgb GOLD = { 255, 196, 40 };
@@ -60,7 +62,7 @@ static const Rgb TEXT = { 255, 255, 255 };
 
 typedef struct
 {
-    const FontGlyph *glyphs;    // ' ' to '~'
+    const FontGlyph *glyphs;    // CHARS_GLYPHS of them (chars.h)
     const u8        *alpha;
     int              minX, maxRight;    // leftmost and past the rightmost picture column, from the pen
 } Face;
@@ -88,10 +90,7 @@ void Overlay_SetLook(const OvPack *pack, const OverlayLayout *layout)
 
 static inline const FontGlyph *GlyphIn(int font, char ch)
 {
-    unsigned char c = (unsigned char)ch;
-    if (c < 32 || c > 126)
-        c = '?';
-    return &s_faces[font].glyphs[c - 32];
+    return &s_faces[font].glyphs[Chars_Glyph((unsigned char)ch)];
 }
 
 static inline const FontGlyph *Glyph(char ch)

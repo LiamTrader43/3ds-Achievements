@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "chars.h"
 #include "rc_runtime_types.h"   // rcheevos (../rcheevos), for "rc:" conditions
 #include "rc_internal.h"        // rc_trigger_get_memrefs, to move a release's addresses
 
@@ -115,6 +116,14 @@ static void CopyTrimmed(char *out, size_t capacity, const char *start, const cha
     out[length] = '\0';
 }
 
+// Copies the trimmed text [start, end) into out as it's shown (chars.h: the file is UTF-8).
+static void CopyText(char *out, size_t capacity, const char *start, const char *end)
+{
+    while (start < end && IsSpace(*start)) start++;
+    while (end > start && IsSpace(end[-1])) end--;
+    Chars_FromUtf8(out, capacity, start, end);
+}
+
 // Reads the next whitespace-separated token from *pos up to end.
 static bool NextToken(const char **pos, const char *end, char *out, size_t capacity)
 {
@@ -153,7 +162,7 @@ static void ParseText(const char *pos, const char *end, Achievement *a)
     const char *descriptionEnd = end;
 
     a->points = DEFAULT_POINTS;
-    CopyTrimmed(a->name, sizeof(a->name), pos, bar ? bar : end);
+    CopyText(a->name, sizeof(a->name), pos, bar ? bar : end);
     if (a->name[0] == '\0')
         memcpy(a->name, a->id, strlen(a->id) + 1);  // an ID (< ID_CAPACITY here) always fits name[64]
     if (bar == NULL)
@@ -176,7 +185,7 @@ static void ParseText(const char *pos, const char *end, Achievement *a)
             descriptionEnd = last - 1;
         }
     }
-    CopyTrimmed(a->description, sizeof(a->description), bar + 1, descriptionEnd);
+    CopyText(a->description, sizeof(a->description), bar + 1, descriptionEnd);
 }
 
 // An address as this release keeps it (see Shift).
@@ -394,21 +403,6 @@ static bool NextLine(const char **pos, const char *end, const char **first, cons
     return false;
 }
 
-// The game's name from a "@title" line: the first one, trimmed; a character outside ASCII (a UTF-8
-// sequence) becomes one '?', as in SMDH titles (the fonts only have ASCII).
-static void SetTitle(const char *start, const char *end)
-{
-    char text[TITLE_CAPACITY];
-    CopyTrimmed(text, sizeof(text), start, end);
-    size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)text; *p != '\0' && n + 1 < sizeof(g_title); p++)
-        if (*p < 0x80)
-            g_title[n++] = (char)*p;
-        else if (*p >= 0xC0)                    // the first byte of a character; its other bytes are skipped
-            g_title[n++] = '?';
-    g_title[n] = '\0';
-}
-
 // Whether line starts with the keyword and a space.
 static bool IsKeyword(const char *line, const char *end, const char *keyword)
 {
@@ -464,7 +458,7 @@ static bool TrackerLine(const char *line, const char *end)
             g_pluginBlockCount++;
     }
     else if (IsKeyword(line, end, TITLE_KEYWORD) && g_title[0] == '\0')
-        SetTitle(line + strlen(TITLE_KEYWORD), end);
+        CopyText(g_title, sizeof(g_title), line + strlen(TITLE_KEYWORD), end);
     return true;
 }
 

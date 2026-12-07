@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "achievements.h"
+#include "chars.h"
 
 #define SMDH_SIZE   0x36C0
 #define SMDH_ICON   0x24C0      // 48x48 icon
@@ -106,25 +107,6 @@ static bool ReadSmdh(u64 titleId, u8 *smdh)
             return true;
     }
     return false;
-}
-
-// English short title, else Japanese; characters outside ASCII become '?'.
-static void ReadTitle(const u8 *smdh, char *out)
-{
-    out[0] = '\0';
-    for (int language = 1; language >= 0 && out[0] == '\0'; language--)
-    {
-        const u8 *title = smdh + 8 + language * 0x200;
-        int n = 0;
-        for (int i = 0; i < 0x40 && n < TITLE_CHARS; i++)
-        {
-            u16 c = (u16)(title[2 * i] | title[2 * i + 1] << 8);
-            if (c == 0)
-                break;
-            out[n++] = c == '\n' ? ' ' : c < 0x80 ? (char)c : '?';
-        }
-        out[n] = '\0';
-    }
 }
 
 static int CompareGames(const void *a, const void *b)
@@ -349,7 +331,7 @@ int Games_Scan(Game *games, int capacity)
         if (g->hasIcon)
         {
             if (!named[i])
-                ReadTitle(smdh, g->title);
+                Chars_SmdhTitle(g->title, TITLE_CHARS + 1, smdh);       // (empty if it can't be shown: its title ID)
             memcpy(g->icon, smdh + SMDH_ICON, sizeof(g->icon));
         }
         g->hasTitle = g->title[0] != '\0';

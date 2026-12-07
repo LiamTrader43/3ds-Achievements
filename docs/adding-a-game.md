@@ -28,7 +28,11 @@ The app and the tracker's banner normally use the short title from the game's ow
 @title Paper Mario: Sticker Star
 ```
 
-It can go anywhere in the file; the first one counts. Up to 64 characters of plain ASCII: a character outside it (like é) shows as `?`. Older versions of the app and tracker skip the line and keep using the game's own title.
+It can go anywhere in the file; the first one counts. Up to 64 characters. Older versions of the app and tracker skip the line and keep using the game's own title.
+
+## Accents and other characters
+
+Save the file as UTF-8. Names and descriptions can have the accented letters and marks of Western European languages (Pokémon, Señor, Élite), curly quotes, dashes and ™. Any other letter shows without its accent (ł as l), and a character with nothing close to it, like Japanese, shows as `?`. The app and tracker up to version 2.5.0 only show plain English characters: there, é in a name or description shows as `??`.
 
 ## Plugins
 

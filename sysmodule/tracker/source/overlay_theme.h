@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "chars.h"
+
 // The look of the theme in use, for the tracker's banner and its in-game list: shared by the app
 // and the tracker. The app (app/source/overlay_make.c) draws the theme's pieces with the theme's
 // own drawing (theme.h: ThemeOverlay) and writes them to OVERLAY_THEME_FILE with where everything
@@ -28,13 +30,13 @@
 
 #define OVERLAY_THEME_FILE      "/achievements/overlay.bin"
 #define OVERLAY_THEME_MAGIC     0x564F3341u     // "A3OV"
-#define OVERLAY_THEME_FORMAT    1
+#define OVERLAY_THEME_FORMAT    2               // 2: fonts have accented letters (chars.h)
 #define OVERLAY_THEME_MOST      (192 * 1024)    // a bigger file isn't read
 #define OVERLAY_SEGMENT_ROWS    8
 #define OVERLAY_SCREEN_W        320
 #define OVERLAY_SCREEN_H        240
 #define OVERLAY_BANNER_H        30              // the banner: the bottom screen's top rows
-#define OVERLAY_GLYPHS          95              // ' ' to '~'
+#define OVERLAY_GLYPHS          CHARS_GLYPHS    // which is which: Chars_Glyph
 
 typedef struct
 {

@@ -19,6 +19,7 @@
 
 #include "achievements.h"
 #include "autostart_files.h"
+#include "chars.h"
 #include "gamemem.h"
 #include "heap.h"
 #include "hotkey.h"
@@ -187,7 +188,9 @@ static void Log(const char *format, ...)
     vsnprintf(line + n, sizeof(line) - n - 1, format, args);
     va_end(args);
     strcat(line, "\n");
-    Platform_AppendFile(LOG_PATH, line);
+    static char utf8[700];
+    Chars_ToUtf8(utf8, sizeof(utf8), line);     // (names can have accents: chars.h)
+    Platform_AppendFile(LOG_PATH, utf8);
 }
 
 // For diagnosing banner flicker on hardware (see Overlay_Stats).
@@ -483,9 +486,6 @@ static bool ReadSmdh(u32 pid, u64 titleId, u8 *smdh)
     return false;
 }
 
-// The game's short title from its SMDH: English, else Japanese, else the
-// process name. Characters outside ASCII become '?'. Returns false when it
-// fell back to the process name.
 // Saves a supported game's SMDH as title.smdh in its folder (Achievements_Folder: the game's,
 // for another release too), once, for the viewer app: a game card's title and icon can't be
 // read when it isn't inserted.
@@ -523,6 +523,8 @@ static bool ReadGameTitle(u32 pid, u64 titleId, char *out, size_t capacity)
     return read;
 }
 
+// The game's short title from its SMDH, "This game" if it can't be shown; false, and the process name, if the
+// SMDH couldn't be read.
 static bool ReadSmdhTitle(u32 pid, u64 titleId, char *out, size_t capacity)
 {
     u8 *smdh = malloc(SMDH_SIZE);   // only while reading (14 KB)
@@ -532,19 +534,8 @@ static bool ReadSmdhTitle(u32 pid, u64 titleId, char *out, size_t capacity)
     {
         if (Achievements_Count() > 0)
             CacheSmdh(smdh);                            // another release: the game's folder
-        for (int language = 1; language >= 0 && out[0] == '\0'; language--)
-        {
-            const u8 *title = smdh + 8 + language * 0x200;
-            size_t    n = 0;
-            for (size_t i = 0; i < 0x40 && n + 1 < capacity; i++)
-            {
-                u16 c = (u16)(title[2 * i] | title[2 * i + 1] << 8);
-                if (c == 0)
-                    break;
-                out[n++] = c == '\n' ? ' ' : c < 0x80 ? (char)c : '?';
-            }
-            out[n] = '\0';
-        }
+        if (!Chars_SmdhTitle(out, capacity, smdh))      // in characters the fonts don't have (Japanese)
+            snprintf(out, capacity, "This game");
     }
     free(smdh);
     if (out[0] != '\0')

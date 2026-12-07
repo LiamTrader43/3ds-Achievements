@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "bench.h"
+#include "chars.h"
 #include "font_inter.h"
 #include "hero.h"
 
@@ -369,7 +370,7 @@ void Draw_Rect(gfxScreen_t screen, int x, int y, int w, int h, Color color)
 
 typedef struct
 {
-    const FontGlyph     *glyphs;    // ' ' to '~'
+    const FontGlyph     *glyphs;    // CHARS_GLYPHS of them (chars.h)
     const unsigned char *alpha;     // their images, 0-255 per pixel
 } Face;
 
@@ -381,8 +382,8 @@ static Face s_faces[2] = { { font13_glyphs, font13_alpha }, { font26_glyphs, fon
 // the line's top the baseline goes (where Inter's is, so text sits where it did).
 static const float SYSTEM_SCALE[2] = { 0.5f, 0.8f };
 static const int   SYSTEM_BASELINE[2] = { 10, 20 };
-#define FACE_GLYPHS 95
-static FontGlyph      s_systemGlyphs[2][FACE_GLYPHS];
+_Static_assert(sizeof(font13_glyphs) / sizeof(font13_glyphs[0]) == CHARS_GLYPHS, "font_inter.h has chars.h's characters");
+static FontGlyph      s_systemGlyphs[2][CHARS_GLYPHS];
 static unsigned char *s_systemAlpha[2];
 static int            s_systemState;    // 0: not tried yet, 1: ready, -1: couldn't be read
 
@@ -398,13 +399,14 @@ static int SheetTexel(const TGLP_s *t, int sheet, int x, int y)
     return (i & 1) ? b >> 4 : b & 15;
 }
 
-// Draws the system font's ' ' to '~' at size (0: scale 1, 1: scale 2) into glyph images.
+// Draws the system font's characters (chars.h) at size (0: scale 1, 1: scale 2) into glyph images. One it
+// doesn't have, or there's no more room for, is its plain letter.
 static bool BuildSystemFace(CFNT_s *font, int size)
 {
     const TGLP_s *t = fontGetGlyphInfo(font);
     const float   s = SYSTEM_SCALE[size];
     const int     maxW = (int)(t->cellWidth * s) + 3, maxH = (int)(t->cellHeight * s) + 3;
-    unsigned char *alpha = malloc(FACE_GLYPHS * maxW * maxH), *cell = malloc(maxW * maxH);
+    unsigned char *alpha = malloc(CHARS_GLYPHS * maxW * maxH), *cell = malloc(maxW * maxH);
     unsigned int  used = 0;
 
     if (alpha == NULL || cell == NULL)
@@ -413,11 +415,21 @@ static bool BuildSystemFace(CFNT_s *font, int size)
         free(cell);
         return false;
     }
-    for (int c = 32; c < 32 + FACE_GLYPHS; c++)
+    // A character the font doesn't have is its stand-in's glyph, or one past the last (0xFFFF).
+    const int per = t->nRows * t->nLines, glyphs = per * t->nSheets, missing = fontGlyphIndexFromCodePoint(font, 0xFFFF);
+    for (int c = 32; c < 256; c == 126 ? c = 128 : c++)
     {
-        int index = fontGlyphIndexFromCodePoint(font, c);
+        FontGlyph *plain = &s_systemGlyphs[size][Chars_Glyph((unsigned char)Chars_Plain((unsigned char)c))];
+        FontGlyph *g = &s_systemGlyphs[size][Chars_Glyph((unsigned char)c)];
+        u32 code = Chars_Code((unsigned char)c);
+        int index = fontGlyphIndexFromCodePoint(font, code);
+        if (c >= 128 && (code == 0 || index == missing || index < 0 || index >= glyphs))
+        {
+            *g = *plain;
+            continue;
+        }
         const charWidthInfo_s *w = fontGetCharWidthInfo(font, index);
-        int per = t->nRows * t->nLines, sheet = index / per, at = index % per;
+        int sheet = index / per, at = index % per;
         int sx0 = (at % t->nRows) * (t->cellWidth + 1) + 1, sy0 = (at / t->nRows) * (t->cellHeight + 1) + 1;
 
         // The glyph's cell, scaled, with its left edge where the character says from the pen and
@@ -455,7 +467,6 @@ static bool BuildSystemFace(CFNT_s *font, int size)
             }
 
         // Kept trimmed to what has ink.
-        FontGlyph *g = &s_systemGlyphs[size][c - 32];
         unsigned short advance = (unsigned short)lroundf(w->charWidth * s * 64);
         if (maxX < 0)
         {
@@ -463,6 +474,11 @@ static bool BuildSystemFace(CFNT_s *font, int size)
             continue;
         }
         int gw = maxX - minX + 1, gh = maxY - minY + 1;
+        if (used + gw * gh > 0xFFFF && c >= 128)
+        {
+            *g = *plain;
+            continue;
+        }
         if (used + gw * gh > 0xFFFF)
         {
             free(alpha);
@@ -514,7 +530,7 @@ const void *Draw_FontData(int scale, const unsigned char **alpha, unsigned int *
 {
     const Face *face = &s_faces[scale >= 2 ? 1 : 0];
     unsigned int bytes = 0;
-    for (int c = 0; c < FACE_GLYPHS; c++)
+    for (int c = 0; c < CHARS_GLYPHS; c++)
     {
         const FontGlyph *g = &face->glyphs[c];
         unsigned int end = (unsigned int)g->off + (unsigned int)g->w * g->h;
@@ -527,9 +543,7 @@ const void *Draw_FontData(int scale, const unsigned char **alpha, unsigned int *
 
 static const FontGlyph *Glyph(int scale, unsigned char c)
 {
-    if (c < 32 || c > 126)
-        c = '?';
-    return &s_faces[scale >= 2 ? 1 : 0].glyphs[c - 32];
+    return &s_faces[scale >= 2 ? 1 : 0].glyphs[Chars_Glyph(c)];
 }
 
 // The pen moves in 1/64 pixels; a position is rounded to the nearest pixel.

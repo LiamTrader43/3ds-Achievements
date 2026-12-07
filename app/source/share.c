@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
+#include "chars.h"
 #include "qrcodegen.h"
 #include "share_image.h"
 #include "share_server.h"
@@ -91,7 +92,9 @@ static void Log(const char *format, ...)
     va_start(args, format);
     vsnprintf(line, sizeof(line), format, args);
     va_end(args);
-    LogLine(line);
+    char utf8[sizeof(line) + 64];
+    Chars_ToUtf8(utf8, sizeof(utf8), line);     // (names can have accents: chars.h)
+    LogLine(utf8);
 }
 
 static void Status(ShareTone tone, const char *text)
@@ -100,13 +103,13 @@ static void Status(ShareTone tone, const char *text)
     s_tone = tone;
 }
 
-// The game's name as a file name: letters, digits and a few safe marks.
+// The game's name as a file name: plain letters, digits and a few safe marks.
 static void SafeName(char *out, size_t capacity, const char *title)
 {
     size_t n = 0;
     for (; *title != '\0' && n + 1 < capacity; title++)
     {
-        char c = *title;
+        char c = Chars_Plain((unsigned char)*title);
         bool keep = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
                     strchr(" -_.()'!&+,", c) != NULL;
         if (keep && !(c == ' ' && (n == 0 || out[n - 1] == ' ')))
@@ -145,16 +148,17 @@ static char *Escape(char *out, const char *end, const char *text)
 // PAGE with {NAME}, {COUNT} and {FILE} filled in.
 static void BuildPage(const Game *g)
 {
-    char count[24], file[80];
+    char count[24], file[80], name[3 * sizeof(g->title)];
     const char *end = s_page + sizeof(s_page) - 1;
     char *out = s_page;
 
+    Chars_ToUtf8(name, sizeof(name), g->title);
     snprintf(count, sizeof(count), "%d of %d", g->unlocked, g->total);
     snprintf(file, sizeof(file), "%s.png", s_name);
     for (const char *p = PAGE; *p != '\0' && out < end;)
     {
         if (strncmp(p, "{NAME}", 6) == 0)
-            out = Escape(out, end, g->title), p += 6;
+            out = Escape(out, end, name), p += 6;
         else if (strncmp(p, "{COUNT}", 7) == 0)
             out = Escape(out, end, count), p += 7;
         else if (strncmp(p, "{FILE}", 6) == 0)

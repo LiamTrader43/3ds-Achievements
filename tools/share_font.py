@@ -7,7 +7,8 @@ root. Needs Pillow.
 
 Sizes are for the 720x720 image:
 - the title "3DS Achievements" as one image (Inter 700, capitals 45 px tall), kerning included;
-- the game name: printable ASCII (Inter 600, capitals 33 px);
+- the game name: the characters text can have (sysmodule/tracker/source/chars.h: ASCII, then
+  Windows-1252's accented letters and marks; Inter 600, capitals 33 px);
 - the count: '/' and the digits (Inter 600, capitals 30 px).
 Each glyph is an 8-bit coverage image placed from the pen and the baseline, with its
 advance in 1/64 pixel.
@@ -20,6 +21,8 @@ FONT = sys.argv[1] if len(sys.argv) > 1 else "assets/fonts/Inter.ttf"
 OUT = "app/source/share_font.h"
 SS = 4              # drawn at 4x and shrunk, so glyphs aren't snapped to whole pixels
 TITLE = "3DS Achievements"
+# ' ' to '~', then bytes 128 to 255 in Windows-1252 ('?' for the few that are nothing).
+NAME = [chr(c) for c in range(32, 127)] + [bytes([c]).decode("cp1252", "replace").replace("\ufffd", "?") for c in range(128, 256)]
 
 
 def load(cap, weight):
@@ -37,12 +40,11 @@ def load(cap, weight):
     return at(max(1, round(400 * cap / cap400)))
 
 
-def glyph_set(cap, weight, first, last):
+def glyph_set(cap, weight, characters):
     """(glyphs, alpha): each glyph (x, y, w, h, adv64, off), x and y from the pen and the baseline."""
     font = load(cap * SS, weight)
     glyphs, alpha = [], bytearray()
-    for code in range(first, last + 1):
-        ch = chr(code)
+    for ch in characters:
         left, top, right, bottom = font.getbbox(ch, anchor="ls")
         x0, y0 = left // SS, top // SS              # floor (top is negative: above the baseline)
         x1, y1 = -(-right // SS), -(-bottom // SS)
@@ -97,13 +99,13 @@ out += [f"// \"{TITLE}\", Inter 700, capitals 45 px: {w}x{h}, {ascent} rows abov
         f"#define SHARE_TITLE_ASCENT  {ascent}"]
 out += array("share_title_alpha", alpha) + [""]
 
-for name, cap, weight, first, last, what in (("name", 33, 600, 32, 126, "printable ASCII"),
-                                              ("count", 30, 600, 47, 57, "'/' and the digits")):
-    glyphs, alpha = glyph_set(cap, weight, first, last)
+for name, cap, weight, characters, what in (("name", 33, 600, NAME, "the characters in chars.h (Chars_Glyph)"),
+                                             ("count", 30, 600, "/0123456789", "'/' and the digits")):
+    glyphs, alpha = glyph_set(cap, weight, characters)
     upper = name.upper()
+    if name == "count":
+        out += [f"#define SHARE_COUNT_FIRST  {ord(characters[0])}", f"#define SHARE_COUNT_LAST   {ord(characters[-1])}"]
     out += [f"// The {name}: {what}, Inter {weight}, capitals {cap} px, {len(alpha)} bytes of images.",
-            f"#define SHARE_{upper}_FIRST  {first}",
-            f"#define SHARE_{upper}_LAST   {last}",
             f"#define SHARE_{upper}_CAP    {cap}",
             f"__attribute__((unused)) static const ShareGlyph share_{name}_glyphs[{len(glyphs)}] = {{"]
     out += [f"    {{ {g[0]}, {g[1]}, {g[2]}, {g[3]}, {g[4]}, {g[5]} }}," for g in glyphs]
