@@ -40,7 +40,7 @@
 #include "ui.h"
 #include "update.h"
 
-#define THEME_API_VERSION   8       // 2: ThemeInfo.description, Theme.description/pickColumns, the menu (g_menu)
+#define THEME_API_VERSION   9       // 2: ThemeInfo.description, Theme.description/pickColumns, the menu (g_menu)
                                     // 3: g_missable
                                     // 4: achievements done in parts (g_partsDone ... g_partDone)
                                     // 5: each achievement's own picture (Ui_AchievementIcon)
@@ -48,6 +48,7 @@
                                     // 7: taps on the games while choosing (Theme_PickTaps); Draw_Image
                                     //    also shows in drawIdle's frames; Theme_SetFlags; Draw_Pixels
                                     // 8: the theme's look in games (Theme_SetOverlay)
+                                    // 9: copies made by the GPU (Draw_Alloc ... Draw_CopyWait)
 #define THEME_API_OLDEST    2
 
 // What a theme says about itself (its THEME_MODULE_DEFINE), read before any of its code runs.
@@ -120,7 +121,8 @@ typedef struct
 
 // Added since (functions or globals), after everything above so it stays where it was.
 #define THEME_API_ADDED(X)     X(Ui_AchievementIcon) X(Ui_Measured) X(Theme_PickTaps) X(Theme_SetFlags) X(Draw_Pixels) \
-                               X(Theme_SetOverlay)
+                               X(Theme_SetOverlay) \
+                               X(Draw_Alloc) X(Draw_Buffer) X(Draw_Flush) X(Draw_CopyStart) X(Draw_CopyWait)
 
 // A pointer to each of them, in the lists' order.
 typedef struct ThemeApi
@@ -142,7 +144,8 @@ typedef struct ThemeApi
 #define THEME_API_SIZE_5    offsetof(ThemeApi, Ui_Measured)
 #define THEME_API_SIZE_6    offsetof(ThemeApi, Theme_PickTaps)
 #define THEME_API_SIZE_7    offsetof(ThemeApi, Theme_SetOverlay)
-#define THEME_API_SIZE_8    sizeof(ThemeApi)
+#define THEME_API_SIZE_8    offsetof(ThemeApi, Draw_Alloc)
+#define THEME_API_SIZE_9    sizeof(ThemeApi)
 
 // A theme's entry point (the .theme file's ELF entry): keeps api and returns its Theme, or
 // NULL if it can't run with this app.

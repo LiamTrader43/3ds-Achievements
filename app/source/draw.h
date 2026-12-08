@@ -120,6 +120,28 @@ void    Draw_Image(gfxScreen_t screen, int x, int y, int w, int h, const u8 *rgb
 // quicker than Draw_Image; shows in drawIdle's frames too. Theme API 7.
 void    Draw_Pixels(gfxScreen_t screen, int x, int y, int w, int h, const u8 *pixels, int columnBytes);
 
+// Copies made by the GPU while the processor goes on (theme API 9 on). Copying a whole screen takes the
+// Old 3DS's processor several milliseconds, so a theme that keeps much of the top screen moving puts its
+// picture together in memory of its own, has that copied to the screen, then draws on it.
+
+// Memory the GPU can copy from and to, or NULL if there's none left. It's never given back.
+u8     *Draw_Alloc(u32 bytes);
+
+// The buffer being drawn for a screen (the top one's: the current eye's), to draw in directly: columns,
+// each from the bottom row up, BGR. All of it is shown from this frame on, also in drawIdle's frames.
+u8     *Draw_Buffer(gfxScreen_t screen);
+
+// What the processor wrote in from..from + bytes is in memory for the GPU from now on, and what the GPU
+// writes there later is what the processor reads.
+void    Draw_Flush(const u8 *from, u32 bytes);
+
+// Starts copying whole columns (bytes: theirs) between Draw_Alloc's memory and a Draw_Buffer, each from
+// its start or that of a column. Both must have been flushed since the processor last wrote there (the
+// buffer: nothing drawn on it yet in this frame). `to` isn't there before Draw_CopyWait, which also ends
+// any copy before this one.
+void    Draw_CopyStart(u8 *to, const u8 *from, u32 bytes);
+void    Draw_CopyWait(void);
+
 // A light running around a rounded frame that's already drawn (a w x h box with corner
 // radius, the frame thickness pixels wide inside its edge, in colour base): a lighter
 // stretch (light) moving clockwise, one lap every 4.8 s. Remembers the box without the light,

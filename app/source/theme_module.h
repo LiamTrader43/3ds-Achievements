@@ -141,6 +141,13 @@ extern const ThemeApi *theme_api;
 #if THEME_MODULE_API >= 8
 #define Theme_SetOverlay        (theme_api->Theme_SetOverlay)
 #endif
+#if THEME_MODULE_API >= 9
+#define Draw_Alloc              (theme_api->Draw_Alloc)
+#define Draw_Buffer             (theme_api->Draw_Buffer)
+#define Draw_Flush              (theme_api->Draw_Flush)
+#define Draw_CopyStart          (theme_api->Draw_CopyStart)
+#define Draw_CopyWait           (theme_api->Draw_CopyWait)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

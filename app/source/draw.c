@@ -36,6 +36,9 @@ static int s_dirty0[3], s_dirty1[3];
 
 static u8 s_cover16[256];   // a font alpha (0-255) as a coverage (0-16)
 
+static bool s_topCleared;   // the top screen was cleared this frame (by the processor: Draw_CopyStart)
+static bool s_copying;      // the GPU is making a copy
+
 // The rows drawing may touch (Draw_ClipRows): s_clipY0 to s_clipY1, exclusive.
 static int s_clipY0 = 0, s_clipY1 = SCREEN_HEIGHT;
 
@@ -120,6 +123,7 @@ void Draw_Begin(int top, int bottom)
     s_fb[GFX_BOTTOM] = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL);
     for (int i = 0; i < 3; i++)
         s_dirty0[i] = s_dirty1[i] = 0;
+    s_topCleared = top == DRAW_CLEAR;
     if (top != DRAW_KEEP)
         for (int eye = 0; eye < Draw_Eyes(); eye++)
         {
@@ -138,6 +142,7 @@ void Draw_Begin(int top, int bottom)
 
 void Draw_End(void)
 {
+    Draw_CopyWait();
     // Only what was drawn is flushed (a frame that just moves the light is a few columns).
     for (int i = 0; i < 3; i++)
     {
@@ -1098,6 +1103,45 @@ void Draw_Pixels(gfxScreen_t screen, int x, int y, int w, int h, const u8 *pixel
     for (int col = dx0; col < dx1; col++)
         memcpy(At(screen, x + col, y + dy1 - 1), pixels + (size_t)col * columnBytes + (size_t)(h - dy1) * 3,
                (size_t)(dy1 - dy0) * 3);
+}
+
+// ---- Copies made by the GPU
+
+u8 *Draw_Alloc(u32 bytes)
+{
+    return linearMemAlign(bytes, 0x80);
+}
+
+u8 *Draw_Buffer(gfxScreen_t screen)
+{
+    Dirty(screen == GFX_TOP ? s_eye : 2, 0, Draw_Width(screen));
+    return s_fb[screen];
+}
+
+void Draw_Flush(const u8 *from, u32 bytes)
+{
+    GSPGPU_FlushDataCache(from, bytes);
+}
+
+void Draw_CopyWait(void)
+{
+    if (s_copying)
+        gspWaitForPPF();
+    s_copying = false;
+}
+
+void Draw_CopyStart(u8 *to, const u8 *from, u32 bytes)
+{
+    _Static_assert(COLUMN % 16 == 0, "the GPU copies lines of 16 bytes");
+    Draw_CopyWait();
+    if (s_topCleared && (to == s_top[0] || to == s_top[1]))
+        GSPGPU_FlushDataCache(to, bytes);
+    // A raw copy, a column a line, with no gaps between them.
+    Result res = GX_TextureCopy((u32 *)(void *)from, GX_BUFFER_DIM(COLUMN / 16, 0), (u32 *)(void *)to,
+                                GX_BUFFER_DIM(COLUMN / 16, 0), bytes, GX_TRANSFER_RAW_COPY(1));
+    s_copying = R_SUCCEEDED(res);
+    if (!s_copying)
+        memcpy(to, from, bytes);
 }
 
 // ---- The light running around the selected game's frame: a lighter stretch of the frame's
