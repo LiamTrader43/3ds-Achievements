@@ -53,6 +53,12 @@ CFLAGS	:=	-g -Wall -Wextra -Os -mword-relocations \
 
 CFLAGS	+=	$(INCLUDE) -D__3DS__
 
+# assert() puts its source file's path in the program: from the repository on, not where it is on
+# this PC (which has the user's name). The compiler sees Windows paths there, hence cygpath.
+REPO_DIR	:=	$(abspath $(TOPDIR)/../..)
+REPO_DIR	:=	$(or $(shell cygpath -m $(REPO_DIR) 2>/dev/null),$(REPO_DIR))
+CFLAGS	+=	-fmacro-prefix-map=$(REPO_DIR)/=
+
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
 
 ASFLAGS	:=	-g $(ARCH)

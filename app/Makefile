@@ -37,7 +37,7 @@ APP_DESCRIPTION	:=	Starts the tracker and shows your achievements
 APP_AUTHOR	:=	LiamTrader43
 # The app's version: the release tag without its "v" (v1.4.0 -> 1.4.0). The app offers to
 # update itself when GitHub's latest release is newer than this, so raise it for every release.
-VERSION		:=	2.5.0
+VERSION		:=	2.5.1
 BUILD		:=	build
 # Themes (source/theme.h): modern is in source/, every other theme is a folder themes/<id>/.
 # The ones listed here are preinstalled: compiled into the app (each also needs its Theme in
@@ -62,6 +62,12 @@ CFLAGS	:=	-g -Wall -O2 -mword-relocations \
 			$(ARCH)
 
 CFLAGS	+=	$(INCLUDE) -D__3DS__ -DAPP_VERSION=\"$(VERSION)\"
+
+# assert() puts its source file's path in the program: from the repository on, not where it is on
+# this PC (which has the user's name). The compiler sees Windows paths there, hence cygpath.
+REPO_DIR	:=	$(abspath $(TOPDIR)/..)
+REPO_DIR	:=	$(or $(shell cygpath -m $(REPO_DIR) 2>/dev/null),$(REPO_DIR))
+CFLAGS	+=	-fmacro-prefix-map=$(REPO_DIR)/=
 
 # make BENCH=1: a drawing benchmark instead of the app (app/source/bench.h).
 ifneq ($(BENCH),)
