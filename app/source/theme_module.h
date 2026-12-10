@@ -148,6 +148,9 @@ extern const ThemeApi *theme_api;
 #define Draw_CopyStart          (theme_api->Draw_CopyStart)
 #define Draw_CopyWait           (theme_api->Draw_CopyWait)
 #endif
+#if THEME_MODULE_API >= 10
+#define Store_Needs             (theme_api->Store_Needs)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

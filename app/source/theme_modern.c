@@ -704,12 +704,14 @@ static void DrawStats(int game, bool loaded)
 }
 
 // One item for sale, laid out like an achievement's box: icon | name, price / description.
-// Bought ones say so in green; ones there aren't enough coins for have a grey price.
+// Bought ones say so in green; ones there aren't enough coins for have a grey price. A locked
+// one says "Locked", and what unlocks it comes before its description.
 static void DrawStoreBox(int i, int y)
 {
     const StoreItem *item = Store_Item(i);
     bool owned = Store_Owned(i);
-    char text[24];
+    const char *needs = Store_Needs(i);
+    char text[80];
     int  right = BOTTOM_WIDTH - MARGIN, priceX;
 
     if (i == g_selected)
@@ -720,6 +722,16 @@ static void DrawStoreBox(int i, int y)
     {
         priceX = right - Draw_TextWidth("Owned", 1);
         Draw_Text(GFX_BOTTOM, priceX, y + 6, 1, GREEN, "Owned", 0);
+    }
+    else if (needs != NULL)
+    {
+        priceX = right - Draw_TextWidth("Locked", 1);
+        Draw_Text(GFX_BOTTOM, priceX, y + 6, 1, GREY, "Locked", 0);
+    }
+    else if (item->price == 0)
+    {
+        priceX = right - Draw_TextWidth("Free", 1);
+        Draw_Text(GFX_BOTTOM, priceX, y + 6, 1, GOLD, "Free", 0);
     }
     else
     {
@@ -732,8 +744,15 @@ static void DrawStoreBox(int i, int y)
 
     char name[80];
     Ui_Ellipsize(name, sizeof(name), item->name, priceX - 6 - BOX_TEXT_X);
-    Draw_Text(GFX_BOTTOM, BOX_TEXT_X, y + 6, 1, owned ? GREEN : WHITE, name, 0);
-    Ui_DrawWrapped(GFX_BOTTOM, BOX_TEXT_X, y + 24, BOX_TEXT_W, LINE_H + 2, GREY, item->description, 2);
+    Draw_Text(GFX_BOTTOM, BOX_TEXT_X, y + 6, 1, owned ? GREEN : needs != NULL ? LIGHT : WHITE, name, 0);
+    if (needs != NULL)
+    {
+        Ui_Ellipsize(text, sizeof(text), needs, BOX_TEXT_W);
+        Draw_Text(GFX_BOTTOM, BOX_TEXT_X, y + 24, 1, HINT, text, 0);
+        Ui_DrawWrapped(GFX_BOTTOM, BOX_TEXT_X, y + 24 + LINE_H + 2, BOX_TEXT_W, LINE_H + 2, GREY, item->description, 1);
+    }
+    else
+        Ui_DrawWrapped(GFX_BOTTOM, BOX_TEXT_X, y + 24, BOX_TEXT_W, LINE_H + 2, GREY, item->description, 2);
 }
 
 // The store's list: the Play Coins to spend, then what's for sale (g_count items), scrolled

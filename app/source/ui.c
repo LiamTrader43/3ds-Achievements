@@ -179,6 +179,41 @@ void Ui_PopupText(PopupText *t)
             Line(t, t->lineText2);
             break;
         }
+        case POPUP_STORE_LOCKED:
+        {
+            // What unlocks it, and how far along that is.
+            const StoreItem *item = Store_Item(g_buyItem);
+            StoreLock lock;
+            char game[48];
+            Store_Lock(g_buyItem, &lock);
+            Ui_EllipsizeScaled(t->titleText, sizeof(t->titleText), item != NULL ? item->name : "?", 340, 2);
+            t->title = t->titleText;
+            if (lock.kind == STORE_LOCK_GAME && lock.game != NULL)
+            {
+                Ui_Ellipsize(game, sizeof(game), lock.game, 250);
+                snprintf(t->lineText, sizeof(t->lineText), "100%% %s to get it.", game);
+                snprintf(t->lineText2, sizeof(t->lineText2), "So far: %d of %d achievements.", lock.done, lock.of);
+            }
+            else if (lock.kind == STORE_LOCK_GAME)
+            {
+                snprintf(t->lineText, sizeof(t->lineText), "100%% another game to get it.");
+                snprintf(t->lineText2, sizeof(t->lineText2), "Its achievements aren't on your SD card.");
+            }
+            else if (lock.games == 1)
+            {
+                snprintf(t->lineText, sizeof(t->lineText), "100%% any game to get it.");
+                snprintf(t->lineText2, sizeof(t->lineText2), "Unlock every achievement in one.");
+            }
+            else
+            {
+                snprintf(t->lineText, sizeof(t->lineText), "100%% %d games to get it.", lock.games);
+                snprintf(t->lineText2, sizeof(t->lineText2), "So far: %d of %d games.", lock.done, lock.games);
+            }
+            Line(t, t->lineText);
+            if (t->lineText2[0] != '\0')
+                Line(t, t->lineText2);
+            break;
+        }
         case POPUP_BUY:
         case POPUP_BOUGHT:
         case POPUP_NOT_ENOUGH:
@@ -196,12 +231,35 @@ void Ui_PopupText(PopupText *t)
             {
                 Ui_EllipsizeScaled(t->titleText, sizeof(t->titleText), item != NULL ? item->name : "?", 340, 2);
                 t->title = t->titleText;
-                if (g_popup == POPUP_BUY)
+                if (g_popup == POPUP_BUY && price == 0)
+                {
+                    // Free (a reward for finishing games): what unlocked it, if anything did.
+                    StoreLock lock;
+                    char game[40];
+                    Store_Lock(g_buyItem, &lock);
+                    snprintf(t->lineText, sizeof(t->lineText), "Get it for free?");
+                    if (lock.kind == STORE_LOCK_GAME && lock.game != NULL)
+                    {
+                        Ui_Ellipsize(game, sizeof(game), lock.game, 200);
+                        snprintf(t->lineText2, sizeof(t->lineText2), "Unlocked for finishing %s.", game);
+                    }
+                    else if (lock.kind == STORE_LOCK_GAMES && lock.games == 1)
+                        snprintf(t->lineText2, sizeof(t->lineText2), "Unlocked for finishing a game.");
+                    else if (lock.kind == STORE_LOCK_GAMES)
+                        snprintf(t->lineText2, sizeof(t->lineText2), "Unlocked for finishing %d games.", lock.games);
+                    t->buttonA = "Get", t->buttonB = "Cancel";
+                }
+                else if (g_popup == POPUP_BUY)
                 {
                     snprintf(t->lineText, sizeof(t->lineText), "Buy it for %d Play Coins?", price);
                     snprintf(t->lineText2, sizeof(t->lineText2), "You have %d, and will have %d left.", g_coins,
                              g_coins - price);
                     t->buttonA = "Buy", t->buttonB = "Cancel";
+                }
+                else if (price == 0)
+                {
+                    t->emphasizeFirst = true;
+                    snprintf(t->lineText, sizeof(t->lineText), "It's yours.");
                 }
                 else
                 {
@@ -215,7 +273,8 @@ void Ui_PopupText(PopupText *t)
                 }
             }
             Line(t, t->lineText);
-            Line(t, t->lineText2);
+            if (t->lineText2[0] != '\0')
+                Line(t, t->lineText2);
             if (g_popup == POPUP_BOUGHT && item != NULL && item->theme != NULL)
                 Line(t, "Choose it in the settings (X).");
             break;

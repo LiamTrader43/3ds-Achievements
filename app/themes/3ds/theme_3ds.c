@@ -698,11 +698,13 @@ static void DrawStoreStats(void)
 }
 
 // One item for sale, laid out like an achievement's button: icon | name, price / description.
-// A bought one says so; the price is grey when there aren't enough Play Coins for it.
+// A bought one says so; the price is grey when there aren't enough Play Coins for it. A locked
+// one has a grey "Locked" badge, and what unlocks it in place of its description.
 static void DrawStoreItem(int i, int y)
 {
     const StoreItem *item = Store_Item(i);
     bool owned = Store_Owned(i);
+    const char *needs = Store_Needs(i);
     char text[96];
     int  right = ITEM_X + ITEM_W - 8, priceX;
 
@@ -716,6 +718,16 @@ static void DrawStoreItem(int i, int y)
         priceX = right - (Draw_TextWidth("Owned", 1) + 10);
         DrawBadge(GFX_BOTTOM, priceX, y + 5, "Owned", OWNED);
     }
+    else if (needs != NULL)
+    {
+        priceX = right - (Draw_TextWidth("Locked", 1) + 10);
+        DrawBadge(GFX_BOTTOM, priceX, y + 5, "Locked", BADGE_OFF);
+    }
+    else if (item->price == 0)
+    {
+        priceX = right - Draw_TextWidth("Free", 1);
+        Draw_Text(GFX_BOTTOM, priceX, y + 5, 1, TITLE, "Free", 0);
+    }
     else
     {
         bool affordable = g_coins >= item->price;
@@ -727,8 +739,8 @@ static void DrawStoreItem(int i, int y)
 
     Ui_Ellipsize(text, sizeof(text), item->name, priceX - 8 - ITEM_TEXT_X);
     Draw_Text(GFX_BOTTOM, ITEM_TEXT_X, y + 5, 1, owned ? SOFT : TEXT, text, 0);
-    Ui_Ellipsize(text, sizeof(text), item->description, ITEM_X + ITEM_W - 8 - ITEM_TEXT_X);
-    Draw_Text(GFX_BOTTOM, ITEM_TEXT_X, y + 22, 1, SOFT, text, 0);
+    Ui_Ellipsize(text, sizeof(text), needs != NULL ? needs : item->description, ITEM_X + ITEM_W - 8 - ITEM_TEXT_X);
+    Draw_Text(GFX_BOTTOM, ITEM_TEXT_X, y + 22, 1, needs != NULL ? ORANGE : SOFT, text, 0);
 }
 
 // The store, open: what's for sale (g_count items), scrolled like the achievements, the Play

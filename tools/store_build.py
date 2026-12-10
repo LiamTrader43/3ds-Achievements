@@ -10,13 +10,17 @@ the copy dir, each only if it changed.
 
 items.txt, a line per item ('#' starts a comment):
 
-    <ID> <price> <kind> <value> <name> | <description>
+    <ID> <price> <kind> <value> [<unlock>] <name> | <description>
     THEME_DS 100 theme ds DS theme | The app in the style of the original DS menu.
+    THEME_GOLD 0 theme gold complete:0004000000030800 Gold theme | For finishing Mario Kart 7.
 
 ID: 1-31 of A-Z a-z 0-9 _ -, saved in each buyer's purchases.txt, so never change it once the
 item is sold. price: Play Coins, 0-300. kind: theme (value: the theme's id, a themes/<id>/ add-on
-in app/). name: up to 47 characters, description up to 191, plain ASCII. The app checks the same
-rules and leaves out lines it can't use, so a newer kind of item doesn't show in older apps.
+in app/). unlock (optional): what unlocks the item, which until then is shown locked and can't be
+bought: complete:<TitleID> (that game with every achievement unlocked; the game's folder in
+achievements/games), complete:<number> (that many games, 1-99) or complete:any (one game). name:
+up to 47 characters, description up to 191, plain ASCII. The app checks the same rules and leaves
+out lines it can't use, so a newer kind of item doesn't show in older apps.
 """
 import os
 import re
@@ -28,11 +32,12 @@ ID = re.compile(r"[A-Za-z0-9_-]{1,31}")
 THEME = re.compile(r"[a-z0-9_-]{1,15}")
 THEME_MAGIC = 0x48543341        # "A3TH" (app/source/theme_api.h)
 KINDS = ("theme",)
+UNLOCK = re.compile(r"complete:(?:any|[0-9]{1,2}|[0-9A-Fa-f]{16})")
 
 
-def read_list(path):
-    """The items in items.txt, as (line number, ID, price, kind, value, name, description), and the
-    list with plain line ends."""
+def read_list(path, games=None):
+    """The items in items.txt, as (line number, ID, price, kind, value, name, description, unlock),
+    and the list with plain line ends. games: the games' folders, to check complete:<TitleID>."""
     items, problems, ids = [], [], set()
     # Plain line ends, as git stores it (a Windows checkout may have others), so the copy for the
     # release zip is the same bytes the app downloads from the repository.
@@ -53,6 +58,18 @@ def read_list(path):
             problems.append("line %d: needs <ID> <price> <kind> <value> <name>" % number)
             continue
         item_id, price, kind, value, rest = parts
+        unlock = None
+        first = rest.split(None, 1)
+        if ":" in first[0]:
+            unlock = first[0]
+            rest = first[1] if len(first) > 1 else ""
+            if not UNLOCK.fullmatch(unlock) or int(unlock[9:].replace("any", "1"), 16) == 0:
+                problems.append("line %d: %r isn't complete:<TitleID>, complete:<1-99> or complete:any" % (number, unlock))
+            elif len(unlock) == len("complete:") + 16 and games is not None:
+                folder = os.path.join(games, unlock[9:].upper())
+                if not os.path.isfile(os.path.join(folder, "definitions.txt")):
+                    problems.append("line %d: no game %s in %s (its folder's title ID, with a definitions.txt)"
+                                    % (number, unlock[9:].upper(), games))
         name, _, description = rest.partition("|")
         name, description = name.strip(), description.strip()
         if not ID.fullmatch(item_id):
@@ -70,7 +87,7 @@ def read_list(path):
         if len(description) > 191:
             problems.append("line %d: the description is up to 191 characters" % number)
         ids.add(item_id)
-        items.append((number, item_id, price, kind, value, name, description))
+        items.append((number, item_id, price, kind, value, name, description, unlock))
     if problems:
         sys.exit("%s:\n  %s" % (path, "\n  ".join(problems)))
     return items, raw
@@ -110,10 +127,12 @@ def main():
         sys.exit(__doc__)
     list_path, themes, out = sys.argv[1:4]
     copy = sys.argv[4] if len(sys.argv) == 5 else None
-    items, raw = read_list(list_path)
+    # The games are the store folder's neighbour (achievements/games).
+    games = os.path.join(os.path.dirname(os.path.abspath(list_path)), "..", "games")
+    items, raw = read_list(list_path, games if os.path.isdir(games) else None)
 
     files = {}
-    for _, _, _, kind, value, _, _ in items:
+    for _, _, _, kind, value, _, _, _ in items:
         if kind == "theme":
             files[value + ".theme"] = theme_file(themes, value)
     for name, data in files.items():

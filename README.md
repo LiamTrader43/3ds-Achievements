@@ -93,6 +93,8 @@ Achievements earn Play Coins: 5 for every 25 points. When you open the app, it a
 
 Spend them in the store, the last tile in the row of games. Highlight it to see your Play Coins, press A to see what's for sale, then A again to buy the selected item. A theme you buy appears in the settings' theme list. New things for the store arrive with achievement downloads, without an app update, and what you've bought is kept in `/achievements/purchases.txt` on your SD card.
 
+Some items are rewards for finishing games: unlocking every achievement in a certain game, in any game, or in a number of games. Until then they show as **Locked**, with what unlocks them, and pressing A shows how far along you are. Once unlocked they cost what the store says, often nothing.
+
 | The store | Buying (A) |
 |---|---|
 | <img src="assets/screenshots/store.png" alt="The store selected at the end of the row, with 135 Play Coins, and on the bottom screen its items: the DS and GameCube themes for 100 Play Coins each" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
@@ -136,7 +138,7 @@ python tools/make_versions.py
 
 The app's sound effects are generated from code: `tools/sound_synth.js` makes them and `app/sounds.json` lists the sound sets the settings offer. The results, `app/data/sounds.bin` and `app/source/sounds.h`, are in the repository, so you only need [Node.js](https://nodejs.org/) to change them: edit `app/sounds.json`, then run `node tools/app_sounds.js`.
 
-What the store sells is listed in `achievements/store/items.txt`, next to the built themes it sells. The app downloads them from there, so your own builds have the same store. The themes' sources aren't in this repository.
+What the store sells is listed in `achievements/store/items.txt`, next to the built themes it sells (the list's comments say how to add an item and what can unlock one). The app downloads them from there, so your own builds have the same store. The themes' sources aren't in this repository.
 
 ## Credits
 

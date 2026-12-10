@@ -87,7 +87,8 @@ typedef enum
     POPUP_HOTKEY,                   // choosing the in-game list's buttons: hold them (g_hotkeyHeld, g_hotkeyProgress)
     POPUP_HOTKEY_SET,               // they're saved (g_hotkey)
     POPUP_HOTKEY_FAILED,            // they couldn't be saved
-    POPUP_HOTKEY_WARN               // they could get in the way while playing (g_hotkeyChosen): A uses them anyway
+    POPUP_HOTKEY_WARN,              // they could get in the way while playing (g_hotkeyChosen): A uses them anyway
+    POPUP_STORE_LOCKED              // the store item g_buyItem is locked: what unlocks it (Store_Lock)
 } Popup;
 
 extern Popup        g_popup;

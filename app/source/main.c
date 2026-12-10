@@ -308,6 +308,7 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
     static const UiTab BACK = { KEY_B, "B", "Back" }, OPEN = { KEY_A, "A", "Open" };
     static const UiTab SHARE = { KEY_Y, "Y", "Share" }, SAVE = { KEY_A, "A", "Save to SD" };
     static const UiTab CHANGE = { KEY_A, "A", "Change" }, BUY = { KEY_A, "A", "Buy" }, USE = { KEY_A, "A", "Use" };
+    static const UiTab GET = { KEY_A, "A", "Get" };
 
     memset(g_tabs, 0, sizeof(g_tabs));
     if (settings)
@@ -334,8 +335,11 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
     {
         if (g_theme->gameList)
             g_tabs[TAB_LEFT] = BACK;
+        StoreLock lock;
+        const StoreItem *item = Store_Item(g_selected);
+        bool isFree = item != NULL && item->price == 0 && !Store_Owned(g_selected) && !Store_Lock(g_selected, &lock);
         if (loaded && g_count > 0)
-            g_tabs[TAB_RIGHT] = BUY;
+            g_tabs[TAB_RIGHT] = isFree ? GET : BUY;      // (a free item: one finishing games unlocked)
     }
     else
     {
@@ -441,10 +445,15 @@ static void ClosePopup(void)
 static void OpenBuy(int i)
 {
     const StoreItem *item = Store_Item(i);
+    StoreLock lock;
     if (item == NULL || Store_Owned(i))
         return;
     g_buyItem = i;
-    if (g_coins < 0)                                // (they couldn't be read while the app loaded)
+    if (Store_Lock(i, &lock))
+        g_popup = POPUP_STORE_LOCKED;               // what unlocks it, and how far along that is
+    else if (item->price == 0)
+        g_popup = POPUP_BUY;                        // (free: no Play Coins needed)
+    else if (g_coins < 0)                           // (they couldn't be read while the app loaded)
     {
         g_popupResult = s_coinsResult;
         g_popup = POPUP_BUY_FAILED;
@@ -668,10 +677,12 @@ int main(int argc, char **argv)
     (void)argv;
     (void)themeLoaded;
     g_gameCount = Games_Scan(g_games, MAX_GAMES);
+    Store_SetGames(g_games, g_gameCount);          // (for what finishing them unlocks)
 #else
     bool wanted = !Tracker_TurnedOff();
     Result startResult = wanted ? Tracker_Start() : 0;
     g_gameCount = Games_Scan(g_games, MAX_GAMES);
+    Store_SetGames(g_games, g_gameCount);          // (for what finishing them unlocks)
     g_trackerRunning = Tracker_Running();
     g_patchedAllowed = Tracker_PatchedAllowed();
     g_hotkey = Tracker_Hotkey();
@@ -848,6 +859,7 @@ int main(int argc, char **argv)
                 // Whatever arrived shows up right away: games, and what the store sells (a bought
                 // theme that was updated is put in place; a new one is in the settings).
                 g_gameCount = Games_Scan(g_games, MAX_GAMES);
+                Store_SetGames(g_games, g_gameCount);
                 Store_Load();
                 Store_Restore();
                 Theme_Rescan();

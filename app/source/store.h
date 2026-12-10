@@ -10,6 +10,8 @@
 
 #include <3ds.h>
 
+#include "games.h"
+
 typedef struct
 {
     const char *id;             // saved in purchases.txt: never change it once it's for sale
@@ -30,6 +32,21 @@ typedef struct
 #define STORE_FILE_MISSING  ((Result)0xE0000101)
 #define STORE_FILE_DAMAGED  ((Result)0xE0000102)
 #define STORE_FILE_WRITE    ((Result)0xE0000104)
+// Store_Buy: the item is locked (Store_Lock): what unlocks it isn't done yet.
+#define STORE_LOCKED        ((Result)0xE0000105)
+
+// What unlocks an item: nothing (it can be bought), finishing a game (every achievement unlocked),
+// or finishing a number of games (1: any game). Its line in the list says which: "complete:<TitleID>",
+// "complete:<number>" or "complete:any" after the item's value.
+enum { STORE_LOCK_NONE, STORE_LOCK_GAME, STORE_LOCK_GAMES };
+typedef struct
+{
+    int         kind;           // STORE_LOCK_*
+    u64         titleId;        // STORE_LOCK_GAME: the game
+    const char *game;           // and its title, or NULL if it isn't on the SD card
+    int         games;          // STORE_LOCK_GAMES: how many games
+    int         done, of;       // how far along: the game's achievements unlocked of all, or games finished of games
+} StoreLock;
 
 // Reads what's for sale and which items have been bought. Call before the others, and again
 // when the store's files have changed (Store_Item's pointers from before are then no good).
@@ -49,9 +66,21 @@ bool             Store_Owned(int i);
 bool             Store_OwnedId(const char *id);
 int              Store_OwnedCount(void);
 
-// Buys item i: saves it as bought, then takes its price from the system's Play Coins. If the
-// coins can't be taken (REWARDS_NOT_ENOUGH, or an error), it's saved as not bought again.
-// *coins: the Play Coins after (-1 if they couldn't be read).
+// The games, for the items finishing them unlocks. Call after they're read, and whenever they're
+// read again (it keeps the pointer).
+void             Store_SetGames(const Game *games, int count);
+
+// What unlocks item i (*lock), and whether it's locked now: not bought, and that isn't done yet.
+bool             Store_Lock(int i, StoreLock *lock);
+
+// What unlocks item i as a short line for the store's list ("100% Mario Kart 7 to unlock"), or
+// NULL if it isn't locked. (Theme API 10.)
+const char      *Store_Needs(int i);
+
+// Buys item i: saves it as bought, then takes its price from the system's Play Coins (none for an
+// item that costs 0). If the coins can't be taken (REWARDS_NOT_ENOUGH, or an error), it's saved as
+// not bought again. A locked item isn't bought (STORE_LOCKED). *coins: the Play Coins after (-1 if
+// they couldn't be read, or weren't: a free item).
 Result           Store_Buy(int i, int *coins);
 
 #endif

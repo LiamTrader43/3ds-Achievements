@@ -28,6 +28,11 @@
 // "theme" (value: the theme's id; its file is /achievements/store/<id>.theme). A line of a kind
 // this app doesn't know, or a theme it can't load (made for another version of the app, or not
 // downloaded yet), isn't shown, unless it was bought already.
+//
+// What unlocks an item can follow its value, as one word: "complete:<TitleID>" (that game with
+// every achievement unlocked), "complete:<number>" (that many games, 1-99) or "complete:any" (one
+// game). Until then it's shown locked and can't be bought. A word there with a ':' this app doesn't
+// know makes the line one it leaves out (so a name can't start with such a word).
 #ifdef STORE_ITEMS                          // (a PC test can bring its own list: ITEMS[])
 #define MAX_ITEMS   ((int)(sizeof(ITEMS) / sizeof(*ITEMS)))
 #else
@@ -46,7 +51,12 @@ static ItemText s_text[MAX_ITEMS];
 
 static StoreItem s_items[MAX_ITEMS];
 static bool      s_owned[MAX_ITEMS];
+static u64       s_needGame[MAX_ITEMS];     // what unlocks each item: a game to finish (its title ID),
+static int       s_needGames[MAX_ITEMS];    // or a number of games (0 and 0: nothing)
+static char      s_needsText[MAX_ITEMS][80];
 static int       s_count;
+static const Game *s_games;
+static int       s_gameCount;
 
 // A line without its line ending and the spaces around it.
 static char *Trim(char *line)
@@ -95,6 +105,42 @@ static bool ThemeUsable(const char *theme)
 }
 
 #ifndef STORE_ITEMS
+// What unlocks the item, if the word after its value says ("complete:..."): *game or *games set and
+// *text moved past it. True if there's no such word or it's one this app knows.
+static bool Condition(char **text, u64 *game, int *games)
+{
+    char *p = *text;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    char *end = p;
+    while (*end != '\0' && *end != ' ' && *end != '\t')
+        end++;
+    char *colon = memchr(p, ':', (size_t)(end - p));
+    if (colon == NULL)
+        return true;                                // (the name's first word)
+    size_t n = (size_t)(end - colon - 1);
+    if (colon - p != 8 || strncmp(p, "complete", 8) != 0 || n == 0)
+        return false;
+    const char *value = colon + 1;
+    bool hex = n == 16, digits = n <= 2;
+    for (size_t k = 0; k < n; k++)
+    {
+        char c = value[k];
+        hex = hex && ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'));
+        digits = digits && c >= '0' && c <= '9';
+    }
+    if (n == 3 && strncmp(value, "any", 3) == 0)
+        *games = 1;
+    else if (hex && strtoull(value, NULL, 16) != 0)
+        *game = strtoull(value, NULL, 16);
+    else if (digits && atoi(value) >= 1)
+        *games = atoi(value);
+    else
+        return false;
+    *text = end;
+    return true;
+}
+
 // Takes the next word of *text (ended by a space or a tab) and moves past it.
 static char *Word(char **text)
 {
@@ -120,6 +166,10 @@ static bool ParseItem(char *line, int i)
     if (!CharsOk(id, ID_MOST, true) || Find(id) >= 0 || priceText[0] < '0' || priceText[0] > '9' || *end != '\0' ||
         price > PLAY_COINS_MAX || strcmp(kind, "theme") != 0 || !CharsOk(value, THEME_MOST, false))
         return false;
+    u64 game = 0;
+    int games = 0;
+    if (!Condition(&rest, &game, &games))
+        return false;
 
     char *bar = strchr(rest, '|');
     if (bar != NULL)
@@ -133,6 +183,7 @@ static bool ParseItem(char *line, int i)
     strcpy(t->description, description);
     strcpy(t->theme, value);
     s_items[i] = (StoreItem){ t->id, t->name, t->description, (int)price, NULL, t->theme };
+    s_needGame[i] = game, s_needGames[i] = games;
     return true;
 }
 #endif
@@ -142,6 +193,8 @@ static bool ParseItem(char *line, int i)
 static void ReadList(void)
 {
     s_count = 0;
+    memset(s_needGame, 0, sizeof(s_needGame));
+    memset(s_needGames, 0, sizeof(s_needGames));
 #ifdef STORE_ITEMS
     for (int i = 0; i < MAX_ITEMS && ITEMS[i].id != NULL; i++)
         s_items[s_count++] = ITEMS[i];
@@ -193,6 +246,7 @@ void Store_Load(void)
             continue;
         s_items[kept] = s_items[i];
         s_owned[kept] = s_owned[i];
+        s_needGame[kept] = s_needGame[i], s_needGames[kept] = s_needGames[i];
 #ifndef STORE_ITEMS
         if (kept != i)
         {
@@ -283,6 +337,73 @@ void Store_Restore(void)
         if (!SameFile(path, from))
             InstallTheme(i, path);  // gone, or the theme was updated
     }
+}
+
+void Store_SetGames(const Game *games, int count)
+{
+    s_games = games, s_gameCount = count;
+}
+
+static bool Finished(const Game *g)
+{
+    return g->total > 0 && g->unlocked >= g->total;
+}
+
+// The game with this title ID (its own, or one of its other releases'), or NULL.
+static const Game *GameById(u64 titleId)
+{
+    for (int i = 0; i < s_gameCount; i++)
+    {
+        if (s_games[i].titleId == titleId)
+            return &s_games[i];
+        for (int r = 0; r < s_games[i].releaseCount && r < MAX_RELEASES; r++)
+            if (s_games[i].releases[r] == titleId)
+                return &s_games[i];
+    }
+    return NULL;
+}
+
+bool Store_Lock(int i, StoreLock *lock)
+{
+    memset(lock, 0, sizeof(*lock));
+    if (i < 0 || i >= s_count)
+        return false;
+    bool done = true;
+    if (s_needGame[i] != 0)
+    {
+        const Game *g = GameById(s_needGame[i]);
+        lock->kind = STORE_LOCK_GAME, lock->titleId = s_needGame[i];
+        lock->game = g != NULL ? g->title : NULL;
+        lock->done = g != NULL ? g->unlocked : 0, lock->of = g != NULL ? g->total : 0;
+        done = g != NULL && Finished(g);
+    }
+    else if (s_needGames[i] > 0)
+    {
+        int finished = 0;
+        for (int k = 0; k < s_gameCount; k++)
+            finished += Finished(&s_games[k]);
+        lock->kind = STORE_LOCK_GAMES, lock->games = s_needGames[i];
+        lock->done = finished, lock->of = s_needGames[i];
+        done = finished >= s_needGames[i];
+    }
+    return !s_owned[i] && !done;
+}
+
+const char *Store_Needs(int i)
+{
+    StoreLock lock;
+    if (!Store_Lock(i, &lock))
+        return NULL;
+    char *text = s_needsText[i];
+    if (lock.kind == STORE_LOCK_GAME && lock.game != NULL)
+        snprintf(text, sizeof(s_needsText[i]), "100%% %s to unlock", lock.game);
+    else if (lock.kind == STORE_LOCK_GAME)
+        snprintf(text, sizeof(s_needsText[i]), "100%% another game to unlock");
+    else if (lock.games == 1)
+        snprintf(text, sizeof(s_needsText[i]), "100%% any game to unlock");
+    else
+        snprintf(text, sizeof(s_needsText[i]), "100%% %d games to unlock (%d so far)", lock.games, lock.done);
+    return text;
 }
 
 int Store_Count(void)
@@ -379,13 +500,17 @@ Result Store_Buy(int i, int *coins)
         return MAKERESULT(RL_PERMANENT, RS_INVALIDARG, RM_APPLICATION, RD_OUT_OF_RANGE);
     if (s_owned[i])
         return 0;
+    StoreLock lock;
+    if (Store_Lock(i, &lock))
+        return STORE_LOCKED;
 
     // Enough coins? Then saved as bought before they're taken: if anything goes wrong after,
-    // the worst is an item got for nothing, never coins spent on nothing.
-    Result res = Rewards_Coins(coins);
+    // the worst is an item got for nothing, never coins spent on nothing. (A free item takes none.)
+    bool isFree = s_items[i].price == 0;
+    Result res = isFree ? 0 : Rewards_Coins(coins);
     if (R_FAILED(res))
         return res;
-    if (*coins < s_items[i].price)
+    if (!isFree && *coins < s_items[i].price)
         return REWARDS_NOT_ENOUGH;
 
     // What it installs goes in place first: nothing is spent on an item that can't be given.
@@ -403,7 +528,7 @@ Result Store_Buy(int i, int *coins)
             remove(path);
         return STORE_NOT_SAVED;
     }
-    res = Rewards_Spend(s_items[i].price, coins);
+    res = isFree ? 0 : Rewards_Spend(s_items[i].price, coins);
     if (R_FAILED(res))
     {
         Remove(s_items[i].id);

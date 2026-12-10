@@ -3,12 +3,17 @@
 # app/ checks it (tools/store_build.py) and copies each theme it lists here as <id>.theme. A line
 # per item:
 #
-#   <ID> <price> <kind> <value> <name> | <description>
+#   <ID> <price> <kind> <value> [<unlock>] <name> | <description>
 #
 # ID: saved in each buyer's purchases.txt, so never change it once the item is sold (1-31 of
-# A-Z a-z 0-9 _ -). price: Play Coins, 0-300. kind: theme (value: the theme's id, an add-on in
-# app/themes/<id>/). name: up to 47 characters, description up to 191, plain ASCII. The store
-# lists items in this order.
+# A-Z a-z 0-9 _ -). price: Play Coins, 0-300 (0: free). kind: theme (value: the theme's id, an
+# add-on in app/themes/<id>/). unlock (optional): what unlocks the item; until then the store
+# shows it locked, with what unlocks it, and it can't be bought:
+#   complete:<TitleID>   that game with every achievement unlocked (its folder in ../games)
+#   complete:<number>    that many games with every achievement unlocked (1-99)
+#   complete:any         any one game
+# name: up to 47 characters, description up to 191, plain ASCII. The store lists items in this
+# order. An app leaves out a line whose unlock it doesn't know (a kind added later).
 
 THEME_DS  100  theme  ds  DS theme | The app in the style of the original DS menu: graph paper, silver buttons and a clock.
 THEME_GAMECUBE  100  theme  gamecube  GameCube theme | The app in the style of the GameCube's menu: deep indigo glass, small cubes, and your games as blocks on a memory card.
