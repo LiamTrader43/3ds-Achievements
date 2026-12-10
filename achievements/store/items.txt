@@ -1,6 +1,7 @@
-# What the store sells: tools/store_build.py packs this into achievements/store/items.bin ("make
-# store"), and the app downloads it from the repository like games' files, so items are added
-# without a new app. A line per item:
+# What the store sells (app/source/store.h). The app downloads this list and the themes beside it
+# from the repository like games' files, so items are added without a new app. "make store" in
+# app/ checks it (tools/store_build.py) and copies each theme it lists here as <id>.theme. A line
+# per item:
 #
 #   <ID> <price> <kind> <value> <name> | <description>
 #

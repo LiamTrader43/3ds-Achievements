@@ -53,7 +53,7 @@ _Static_assert(UPDATE_STORE_MOST < BUFFER_SIZE, "so must a store file");
 #define APP_CIA_ENTRY   "cias/achievements.cia"
 #define APP_CIA_PATH    "sdmc:" DIRECTORY "/app-update.cia"   // the CIA taken out of the zip (+ ".tmp" while used)
 #define CIA_BLOCK       0x20000                               // handed to the system 128 KB at a time
-#define STORE_PREFIX    "achievements/store/"                // the store's files (store_file.h), in the zip
+#define STORE_PREFIX    "achievements/store/"                // the store's files (store.h), in the zip
 #define STORE_DIR       "sdmc:/achievements/store"           // and on the SD card
 #define STORE_MOST      32
 

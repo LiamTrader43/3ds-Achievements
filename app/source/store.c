@@ -6,7 +6,6 @@
 #include <sys/stat.h>
 
 #include "rewards.h"
-#include "store_file.h"
 #include "theme_loader.h"
 
 #define PURCHASES_PATH  "/achievements/purchases.txt"
@@ -14,22 +13,21 @@
 #define LINE_CHARS      96
 #define FILE_CAPACITY   8192                // purchases.txt is rewritten whole only below this
 #define THEMES_DIR      "/achievements/themes"
-#define LIST_NAME       "items"             // the list's store file: /achievements/store/items.bin
-#define INSTALLED_PATH  STORE_FILE_DIR "/installed.txt"     // which version of each store file a
-#define INSTALLED_TEMP  INSTALLED_PATH ".tmp"               // bought theme was installed from
+#define LIST_PATH       STORE_DIR "/items.txt"
+#define LIST_MOST       16384               // the list is read up to this size
 #define ID_MOST         31
 #define NAME_MOST       47
 #define DESCRIPTION_MOST 191
 #define THEME_MOST      15
 
-// What's for sale. The list is a store file (store_file.h), made from app/store/items.txt by
-// tools/store_build.py: a line per item,
+// What's for sale: /achievements/store/items.txt (the repository's achievements/store/items.txt),
+// a line per item,
 //     <ID> <price> <kind> <value> <name> | <description>
 // e.g. "THEME_DS 100 theme ds DS theme | The app in the style of the original DS menu." The ID
 // is saved in purchases.txt, so it never changes once the item is sold. The only kind so far is
-// "theme" (value: the theme's id; its file is the store file <id>.bin). A line of a kind this app
-// doesn't know, or a theme it can't load (made for another version of the app, or not downloaded
-// yet), isn't shown, unless it was bought already.
+// "theme" (value: the theme's id; its file is /achievements/store/<id>.theme). A line of a kind
+// this app doesn't know, or a theme it can't load (made for another version of the app, or not
+// downloaded yet), isn't shown, unless it was bought already.
 #ifdef STORE_ITEMS                          // (a PC test can bring its own list: ITEMS[])
 #define MAX_ITEMS   ((int)(sizeof(ITEMS) / sizeof(*ITEMS)))
 #else
@@ -80,14 +78,20 @@ static bool CharsOk(const char *text, size_t most, bool upper)
     return true;
 }
 
-// Whether this app can use the theme in the store file <theme>.bin (it's here, and it's a
-// theme made for this app's theme API).
+// Where a theme's store file is: /achievements/store/<theme>.theme.
+static void StorePath(const char *theme, char *path, size_t capacity)
+{
+    snprintf(path, capacity, STORE_DIR "/%s.theme", theme);
+}
+
+// Whether this app can use the theme in its store file (it's here, and it's that theme, made for
+// this app's theme API).
 static bool ThemeUsable(const char *theme)
 {
-    ThemeHeader header;
-    return R_SUCCEEDED(StoreFile_Peek(theme, &header, sizeof(header))) && header.magic == THEME_FILE_MAGIC &&
-           header.format == THEME_FILE_FORMAT && header.info.apiVersion >= THEME_API_OLDEST &&
-           header.info.apiVersion <= THEME_API_VERSION && strncmp(header.info.id, theme, sizeof(header.info.id)) == 0;
+    char path[64], why[64];
+    ThemeInfo info;
+    StorePath(theme, path, sizeof(path));
+    return ThemeLoader_Info(path, &info, why, sizeof(why)) && strncmp(info.id, theme, sizeof(info.id)) == 0;
 }
 
 #ifndef STORE_ITEMS
@@ -114,8 +118,7 @@ static bool ParseItem(char *line, int i)
     const char *id = Word(&rest), *priceText = Word(&rest), *kind = Word(&rest), *value = Word(&rest);
     long price = strtol(priceText, &end, 10);
     if (!CharsOk(id, ID_MOST, true) || Find(id) >= 0 || priceText[0] < '0' || priceText[0] > '9' || *end != '\0' ||
-        price > PLAY_COINS_MAX || strcmp(kind, "theme") != 0 || !CharsOk(value, THEME_MOST, false) ||
-        strcmp(value, LIST_NAME) == 0)
+        price > PLAY_COINS_MAX || strcmp(kind, "theme") != 0 || !CharsOk(value, THEME_MOST, false))
         return false;
 
     char *bar = strchr(rest, '|');
@@ -143,10 +146,13 @@ static void ReadList(void)
     for (int i = 0; i < MAX_ITEMS && ITEMS[i].id != NULL; i++)
         s_items[s_count++] = ITEMS[i];
 #else
-    char *list;
-    uint32_t size;
-    if (R_FAILED(StoreFile_Read(LIST_NAME, &list, &size)))
+    static char list[LIST_MOST + 1];
+    FILE *f = fopen(LIST_PATH, "rb");
+    if (f == NULL)
         return;
+    size_t size = fread(list, 1, LIST_MOST, f);
+    fclose(f);
+    list[size] = '\0';
     for (char *line = list; line != NULL && *line != '\0' && s_count < MAX_ITEMS;)
     {
         char *next = strchr(line, '\n');
@@ -157,7 +163,6 @@ static void ReadList(void)
             s_count++;
         line = next;
     }
-    free(list);
 #endif
 }
 
@@ -207,90 +212,76 @@ static void ThemePath(int i, char *path, size_t capacity)
     snprintf(path, capacity, THEMES_DIR "/%s.theme", s_items[i].theme);
 }
 
-// installed.txt: "<theme> <version>" per line (StoreFile_Version of the store file it came from).
-static bool InstalledVersion(const char *theme, char version[65])
-{
-    char line[LINE_CHARS];
-    size_t length = strlen(theme);
-    bool found = false;
+static u8 s_buffer[2][4096];
 
-    version[0] = '\0';
-    FILE *f = fopen(INSTALLED_PATH, "r");
-    if (f == NULL)
-        return false;
-    while (!found && fgets(line, sizeof(line), f) != NULL)
+// Whether files a and b are both there and hold the same bytes.
+static bool SameFile(const char *a, const char *b)
+{
+    FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+    bool same = fa != NULL && fb != NULL;
+    while (same)
     {
-        char *text = Trim(line);
-        if (strncmp(text, theme, length) == 0 && text[length] == ' ' && strlen(text + length + 1) == 64)
-        {
-            strcpy(version, text + length + 1);
-            found = true;
-        }
+        size_t na = fread(s_buffer[0], 1, sizeof(s_buffer[0]), fa), nb = fread(s_buffer[1], 1, sizeof(s_buffer[1]), fb);
+        same = na == nb && memcmp(s_buffer[0], s_buffer[1], na) == 0;
+        if (na < sizeof(s_buffer[0]))
+            break;
     }
-    fclose(f);
-    return found;
+    if (fa != NULL)
+        fclose(fa);
+    if (fb != NULL)
+        fclose(fb);
+    return same;
 }
 
-static void SetInstalledVersion(const char *theme, const char *version)
-{
-    static char text[2048];
-    char   line[LINE_CHARS];
-    size_t length = strlen(theme), used = 0;
-
-    FILE *f = fopen(INSTALLED_PATH, "r");
-    if (f != NULL)
-    {
-        while (fgets(line, sizeof(line), f) != NULL)
-        {
-            size_t n = strlen(line);
-            if ((strncmp(line, theme, length) == 0 && line[length] == ' ') || used + n >= sizeof(text))
-                continue;
-            memcpy(text + used, line, n);
-            used += n;
-        }
-        fclose(f);
-    }
-    f = fopen(INSTALLED_TEMP, "w");
-    if (f == NULL)
-        return;
-    bool ok = fwrite(text, 1, used, f) == used && fprintf(f, "%s %s\n", theme, version) > 0;
-    if (fclose(f) != 0 || !ok)
-    {
-        remove(INSTALLED_TEMP);
-        return;
-    }
-    remove(INSTALLED_PATH);
-    rename(INSTALLED_TEMP, INSTALLED_PATH);
-}
-
-// Decrypts item i's theme into place, and notes which version of its store file it came from.
+// Copies item i's theme from its store file to path: written to path + ".tmp" first, then put in
+// place of path, so nothing is left half-written.
 static Result InstallTheme(int i, const char *path)
 {
-    char version[65];
-    bool known = StoreFile_Version(s_items[i].theme, version);
+    char from[64], temp[72];
+    StorePath(s_items[i].theme, from, sizeof(from));
+    FILE *in = fopen(from, "rb");
+    if (in == NULL)
+        return STORE_FILE_MISSING;
+    if (!ThemeUsable(s_items[i].theme))
+    {
+        fclose(in);
+        return STORE_FILE_DAMAGED;
+    }
     mkdir(THEMES_DIR, 0777);
-    Result res = StoreFile_Install(s_items[i].theme, path);
-    if (R_SUCCEEDED(res) && known)
-        SetInstalledVersion(s_items[i].theme, version);
-    return res;
+    snprintf(temp, sizeof(temp), "%s.tmp", path);
+    FILE *out = fopen(temp, "wb");
+    bool  ok = out != NULL;
+    size_t n;
+    while (ok && (n = fread(s_buffer[0], 1, sizeof(s_buffer[0]), in)) > 0)
+        ok = fwrite(s_buffer[0], 1, n, out) == n;
+    ok = ok && !ferror(in);
+    fclose(in);
+    if (out != NULL)
+        ok = fclose(out) == 0 && ok;
+    if (ok)
+    {
+        remove(path);
+        ok = rename(temp, path) == 0;
+    }
+    if (!ok)
+    {
+        remove(temp);
+        return STORE_FILE_WRITE;
+    }
+    return 0;
 }
 
 void Store_Restore(void)
 {
     for (int i = 0; i < s_count; i++)
     {
-        char path[64], version[65], installed[65], why[64];
-        ThemeInfo info;
-        if (!s_owned[i] || s_items[i].theme == NULL || !StoreFile_Version(s_items[i].theme, version) ||
-            !ThemeUsable(s_items[i].theme))
+        char path[64], from[64];
+        if (!s_owned[i] || s_items[i].theme == NULL || !ThemeUsable(s_items[i].theme))
             continue;               // (without a store file it can use, it's put back once that arrives)
-        // Put back if it's gone, can't be loaded (made for an older app) or came from another
-        // version of its store file (the theme was updated).
         ThemePath(i, path, sizeof(path));
-        if (ThemeLoader_Info(path, &info, why, sizeof(why)) && InstalledVersion(s_items[i].theme, installed) &&
-            strcmp(installed, version) == 0)
-            continue;
-        InstallTheme(i, path);      // (a damaged store file leaves the old theme where it is)
+        StorePath(s_items[i].theme, from, sizeof(from));
+        if (!SameFile(path, from))
+            InstallTheme(i, path);  // gone, or the theme was updated
     }
 }
 

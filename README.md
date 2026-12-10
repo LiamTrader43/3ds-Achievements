@@ -136,7 +136,7 @@ python tools/make_versions.py
 
 The app's sound effects are generated from code: `tools/sound_synth.js` makes them and `app/sounds.json` lists the sound sets the settings offer. The results, `app/data/sounds.bin` and `app/source/sounds.h`, are in the repository, so you only need [Node.js](https://nodejs.org/) to change them: edit `app/sounds.json`, then run `node tools/app_sounds.js`.
 
-The store's files in `achievements/store/` are encrypted, and only builds made with the project's private key can open them, so the store is empty in your own builds.
+What the store sells is listed in `achievements/store/items.txt`, next to the built themes it sells. The app downloads them from there, so your own builds have the same store. The themes' sources aren't in this repository.
 
 ## Credits
 

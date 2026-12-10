@@ -182,13 +182,25 @@ ifneq ($(ROMFS),)
 	export _3DSXFLAGS += --romfs=$(CURDIR)/$(ROMFS)
 endif
 
+#---------------------------------------------------------------------------------
+# The store (source/store.h): what it sells is the repository's achievements/store/items.txt, and
+# each theme it lists is a themes/<id>/ add-on (built like the others; keep its source out of the
+# public repository). tools/store_build.py checks the list and copies each listed theme into
+# achievements/store/<id>.theme (STORE_OUT: commit them; the app downloads new and changed ones
+# from there) and, with the list, into the SD card layout (STORE_DIST) for the release zip, each
+# only written if it changed. "make" does it when every listed theme's source is here, "make
+# store" alone too.
+#---------------------------------------------------------------------------------
+STORE_LIST	:=	../achievements/store/items.txt
+STORE_OUT	:=	../achievements/store
+STORE_DIST	:=	../sysmodule/dist/achievements/store
+STORE_THEMES	:=	$(shell awk '!/^[ \t]*(\#|$$)/ && $$3 == "theme" { print $$4 }' $(STORE_LIST) 2>/dev/null)
+STORE_READY	:=	$(if $(STORE_THEMES),$(if $(strip $(foreach id,$(STORE_THEMES),$(if $(wildcard themes/$(id)/*.c),,$(id)))),,yes))
+
 .PHONY: all clean cia themes store
 
 #---------------------------------------------------------------------------------
-all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES) themes $(if $(wildcard source/store_key.h),store)
-	@# Which store key (if any) store_file.o was built with: written only when it changes.
-	@s=$$(sha256sum source/store_key.h 2>/dev/null | cut -c1-64); s=$${s:-none}; \
-	 [ "$$(cat $(BUILD)/store_key.state 2>/dev/null)" = "$$s" ] || echo "$$s" > $(BUILD)/store_key.state
+all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES) themes $(if $(STORE_READY),store)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 $(BUILD):
@@ -250,23 +262,8 @@ themes/%.elf: $$(wildcard themes/$$*/*.c) themes/module_rt.c themes/theme.ld $(w
 	@echo $(notdir $@)
 	@$(CC) $(THEME_CFLAGS) $(THEME_LDFLAGS) -o $@ $(filter %.c,$^) -lgcc
 
-#---------------------------------------------------------------------------------
-# The store (source/store.c, store_file.h): what it sells is store/items.txt. tools/store_build.py
-# encrypts it into items.bin, and each theme it lists (a themes/<id>/ add-on, built like the
-# others; keep its source out of the public repository) into <id>.bin, with the key in
-# source/store_key.h (tools/store_key.py makes it; never commit it). They go in the repository's
-# achievements/store/ (STORE_OUT: commit them; the app downloads new and changed ones from there)
-# and the SD card layout (STORE_DIST) for the release zip, each only written if it changed.
-# "make" does it when the key is there, "make store" alone too. A build without the key can't
-# open store files.
-#---------------------------------------------------------------------------------
-STORE_LIST	:=	store/items.txt
-STORE_OUT	:=	../achievements/store
-STORE_DIST	:=	../sysmodule/dist/achievements/store
-STORE_THEMES	:=	$(shell awk '!/^[ \t]*(\#|$$)/ && $$3 == "theme" { print $$4 }' $(STORE_LIST) 2>/dev/null)
-
-store: $(foreach id,$(STORE_THEMES),themes/$(id).theme) $(STORE_LIST) source/store_key.h
-	@python3 ../tools/store_build.py source/store_key.h $(STORE_LIST) themes $(STORE_OUT) $(STORE_DIST)
+store: $(foreach id,$(STORE_THEMES),themes/$(id).theme) $(STORE_LIST)
+	@python3 ../tools/store_build.py $(STORE_LIST) themes $(STORE_OUT) $(STORE_DIST)
 
 #---------------------------------------------------------------------------------
 clean:
@@ -288,10 +285,6 @@ else
 $(OUTPUT).3dsx	:	$(OUTPUT).elf $(_3DSXDEPS)
 
 $(OFILES_SOURCES) : $(HFILES)
-
-# store_file.c compiles the store's key in when there is one (source/store_key.h): it's built
-# again whenever that changes, even to or from no key (store_key.state, written by "all").
-store_file.o : store_key.state
 
 $(OUTPUT).elf	:	$(OFILES)
 

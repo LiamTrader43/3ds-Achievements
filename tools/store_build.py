@@ -1,12 +1,12 @@
-"""Builds the store's files (app/source/store_file.h) from its list of items.
+"""Checks the store's list and puts the themes it sells beside it (app/source/store.h).
 
-    python3 tools/store_build.py <store_key.h> <items.txt> <themes dir> <out dir> [<copy dir>]
+    python3 tools/store_build.py <items.txt> <themes dir> <out dir> [<copy dir>]
 
-"make store" in app/ runs it: items.txt is app/store/items.txt, the out dir the repository's
-achievements/store/ (the app downloads new and changed files from there, like games' files) and
-the copy dir sysmodule/dist/achievements/store/ (for the release zip). It writes items.bin (the
-list) and, for each theme item, <theme>.bin from <themes dir>/<theme>.theme, each only if it
-changed (the same input always gives the same file).
+"make store" in app/ runs it: items.txt is the repository's achievements/store/items.txt, the out
+dir achievements/store/ (the app downloads new and changed files from there, like games' files)
+and the copy dir sysmodule/dist/achievements/store/ (for the release zip). For each theme item it
+copies <themes dir>/<theme>.theme to <theme>.theme in the out dir and the copy dir, and the list to
+the copy dir, each only if it changed.
 
 items.txt, a line per item ('#' starts a comment):
 
@@ -23,11 +23,7 @@ import re
 import struct
 import sys
 
-sys.dont_write_bytecode = True     # (no __pycache__ in the repository)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import store_pack  # noqa: E402
-
-LIST_NAME = "items"
+LIST_NAME = "items.txt"
 ID = re.compile(r"[A-Za-z0-9_-]{1,31}")
 THEME = re.compile(r"[a-z0-9_-]{1,15}")
 THEME_MAGIC = 0x48543341        # "A3TH" (app/source/theme_api.h)
@@ -35,10 +31,11 @@ KINDS = ("theme",)
 
 
 def read_list(path):
-    """The items in items.txt, as (line number, ID, price, kind, value, name, description)."""
+    """The items in items.txt, as (line number, ID, price, kind, value, name, description), and the
+    list with plain line ends."""
     items, problems, ids = [], [], set()
-    # Packed with plain line ends: git may check the list out with Windows ones, and items.bin
-    # mustn't change with them (every app would download it again).
+    # Plain line ends, as git stores it (a Windows checkout may have others), so the copy for the
+    # release zip is the same bytes the app downloads from the repository.
     raw = open(path, "rb").read().replace(b"\r\n", b"\n")
     for number, line in enumerate(raw.split(b"\n"), 1):
         try:
@@ -66,8 +63,8 @@ def read_list(path):
             problems.append("line %d: price %r isn't 0-300" % (number, price))
         if kind not in KINDS:
             problems.append("line %d: kind %r isn't one of %s" % (number, kind, ", ".join(KINDS)))
-        elif kind == "theme" and (not THEME.fullmatch(value) or value == LIST_NAME):
-            problems.append("line %d: theme %r isn't 1-15 of a-z 0-9 _ - (and not %r)" % (number, value, LIST_NAME))
+        elif kind == "theme" and not THEME.fullmatch(value):
+            problems.append("line %d: theme %r isn't 1-15 of a-z 0-9 _ -" % (number, value))
         if not name or len(name) > 47:
             problems.append("line %d: the name is 1-47 characters" % number)
         if len(description) > 191:
@@ -91,35 +88,47 @@ def theme_file(themes, theme):
     theme_id = data[36 + 12:36 + 28].split(b"\0")[0].decode("ascii", "replace")
     if theme_id != theme:
         sys.exit("%s is theme %r, not %r" % (path, theme_id, theme))
+    if len(data) > 256 * 1024:
+        sys.exit("%s is over 256 KB: the app's updater won't download it" % path)
     return data
 
 
+def write_if_changed(path, data):
+    """Writes data to path unless it already holds exactly that. True if it wrote."""
+    try:
+        if open(path, "rb").read() == data:
+            return False
+    except FileNotFoundError:
+        pass
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    open(path, "wb").write(data)
+    return True
+
+
 def main():
-    if len(sys.argv) not in (5, 6):
+    if len(sys.argv) not in (4, 5):
         sys.exit(__doc__)
-    header, list_path, themes, out = sys.argv[1:5]
-    copy = sys.argv[5] if len(sys.argv) == 6 else None
-    aes, mac = store_pack.key_from(header)
+    list_path, themes, out = sys.argv[1:4]
+    copy = sys.argv[4] if len(sys.argv) == 5 else None
     items, raw = read_list(list_path)
 
-    files = {LIST_NAME: raw}
+    files = {}
     for _, _, _, kind, value, _, _ in items:
         if kind == "theme":
-            files[value] = theme_file(themes, value)
-
-    for name, plain in files.items():
-        data = store_pack.pack(aes, mac, name, plain)
-        path = os.path.join(out, name + ".bin")
-        written = store_pack.write_if_changed(path, data)
-        copied = copy is not None and store_pack.write_if_changed(os.path.join(copy, name + ".bin"), data)
-        print("%s: %d bytes%s%s" % (path, len(data), "" if written else ", unchanged",
-                                    ", copied" if copied else ""))
+            files[value + ".theme"] = theme_file(themes, value)
+    for name, data in files.items():
+        path = os.path.join(out, name)
+        written = write_if_changed(path, data)
+        copied = copy is not None and write_if_changed(os.path.join(copy, name), data)
+        print("%s: %d bytes%s%s" % (path, len(data), "" if written else ", unchanged", ", copied" if copied else ""))
+    if copy is not None:
+        copied = write_if_changed(os.path.join(copy, LIST_NAME), raw)
+        print("%s: %d bytes%s" % (os.path.join(copy, LIST_NAME), len(raw), ", copied" if copied else ", unchanged"))
 
     for folder in [out] + ([copy] if copy else []):
         for leftover in sorted(os.listdir(folder)):
-            if leftover.endswith(".bin") and leftover[:-4] not in files:
-                print("note: %s isn't in %s any more (delete it if it's not for sale)" %
-                      (os.path.join(folder, leftover), list_path))
+            if leftover != LIST_NAME and leftover not in files:
+                print("note: %s isn't for sale (delete it if it shouldn't be there)" % os.path.join(folder, leftover))
     print("store: %d item%s" % (len(items), "" if len(items) == 1 else "s"))
 
 

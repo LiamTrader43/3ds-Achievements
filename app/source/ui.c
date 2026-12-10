@@ -8,7 +8,6 @@
 #include "autostart.h"
 #include "hotkey.h"
 #include "sound.h"
-#include "store_file.h"
 #include "store_icon.h"
 #include "theme.h"
 #include "theme_api.h"
@@ -377,11 +376,6 @@ void Ui_PopupText(PopupText *t)
             {
                 Line(t, "Its file in /achievements/store is damaged:");
                 Line(t, "open the app online to download it again.");
-            }
-            else if (g_popupResult == STORE_NO_KEY)
-            {
-                Line(t, "This copy of the app can't unlock store");
-                Line(t, "items: get the app from its GitHub releases.");
             }
             else if (g_popupResult == STORE_FILE_WRITE)
                 Line(t, "What it installs couldn't be written to the SD.");
