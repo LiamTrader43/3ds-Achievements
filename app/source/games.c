@@ -142,8 +142,9 @@ static int CompareGames(const void *a, const void *b)
     return strcasecmp(x->title, y->title);
 }
 
-// The cached SMDH (title.smdh in the game's folder, written by the tracker while the game
-// runs, or by this app): a game card's icon when it isn't inserted.
+// The game folder's SMDH (title.smdh: downloaded from the repository, or, for a game the
+// repository has none for, the game's own, written by the tracker or this app): the icon and
+// name the app shows.
 static bool ReadCachedSmdh(u64 titleId, u8 *smdh)
 {
     char path[64];
@@ -156,13 +157,10 @@ static bool ReadCachedSmdh(u64 titleId, u8 *smdh)
     return IsSmdh(smdh, size);
 }
 
-// Keeps the cache current with the installed title or inserted card.
+// Keeps the installed title's or inserted card's SMDH for a game folder that has none (it's
+// never written over: a folder's title.smdh wins over the game's).
 static void WriteCachedSmdh(u64 titleId, const u8 *smdh)
 {
-    static u8 old[SMDH_SIZE];
-    if (ReadCachedSmdh(titleId, old) && memcmp(old, smdh, SMDH_SIZE) == 0)
-        return;
-
     char path[64];
     GamePath(titleId, "title.smdh", path, sizeof(path));     // where it's read from (the games folder normally)
     FILE *f = fopen(path, "wb");
@@ -389,16 +387,18 @@ int Games_Scan(Game *games, int capacity)
     {
         Game *g = &games[i];
 
-        // The installed or inserted release, the game's own first. Every release counts here, also
-        // past the MAX_RELEASES that Game.releases keeps.
-        g->hasIcon = ReadSmdh(g->titleId, smdh);
-        for (int r = 0; r < releases && !g->hasIcon; r++)
-            if (releaseGames[r] == g->titleId)
-                g->hasIcon = ReadSmdh(releaseIds[r], smdh);
-        if (g->hasIcon)
-            WriteCachedSmdh(g->titleId, smdh);
-        else
-            g->hasIcon = ReadCachedSmdh(g->titleId, smdh);
+        // The icon and name come from the game's folder (title.smdh: the repository's), whether
+        // or not the game is installed. Only a folder without one takes them from the installed or
+        // inserted release, the game's own first (every release counts here, also past the
+        // MAX_RELEASES that Game.releases keeps), and keeps that copy.
+        g->hasIcon = ReadCachedSmdh(g->titleId, smdh);
+        for (int r = -1; r < releases && !g->hasIcon; r++)
+            if (r < 0 || releaseGames[r] == g->titleId)
+            {
+                g->hasIcon = ReadSmdh(r < 0 ? g->titleId : releaseIds[r], smdh);
+                if (g->hasIcon)
+                    WriteCachedSmdh(g->titleId, smdh);
+            }
 
         if (!named[i])                          // else the definitions' "@title", set above
             g->title[0] = '\0';

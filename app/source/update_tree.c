@@ -68,7 +68,7 @@ static bool SizeAllowed(const char *name, uint32_t size)
         return size > 0 && size <= VERSION_MAX;
     if (strcmp(name, "icons.bin") == 0)         // at least one picture, at most what the readers take
         return size >= ICONS_HEADER_BYTES + ICONS_ENTRY_BYTES + ICONS_PICTURE_BYTES && size <= ICONS_FILE_MOST;
-    if (strcmp(name, "title.smdh") == 0)        // the game's icon and title, for a card without the game
+    if (strcmp(name, "title.smdh") == 0)        // the game's icon and title in the app
         return size == SMDH_BYTES;
     return false;
 }

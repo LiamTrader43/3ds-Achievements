@@ -233,9 +233,10 @@ static void CheckThread(void *arg)
     }
 
     // The store's files are compared with the card's copies themselves (they also come in the
-    // release zip, which doesn't note them in versions.txt).
+    // release zip, which doesn't note them in versions.txt), and so is each game's title.smdh
+    // (earlier apps and the tracker wrote the installed game's there, also not in versions.txt).
     for (int i = 0; i < s_fileCount && !s_abort; i++)
-        if (s_files[i].store)
+        if (s_files[i].store || strcmp(s_files[i].name, "title.smdh") == 0)
             s_files[i].wanted = !SameAsCard(&s_files[i]);
 
     // Then whether there's a newer app.
@@ -385,10 +386,7 @@ bool Update_Poll(int *newGames, int *updatedGames, int *storeFiles, const char *
         FilePath(&s_files[i], "", path, sizeof(path));
         if (s_files[i].store)
             *storeFiles += s_files[i].wanted ? 1 : 0;       // (already compared: CheckThread)
-        else if (strcmp(s_files[i].name, "title.smdh") == 0)
-            s_files[i].wanted = !FileExists(path);          // only when the card has none: the app and the
-                                                            // tracker keep it current from the game itself
-        else
+        else if (strcmp(s_files[i].name, "title.smdh") != 0)    // (title.smdh: compared in CheckThread)
             s_files[i].wanted = !FileExists(path) || !VersionMatches(&s_files[i]);
     }
 

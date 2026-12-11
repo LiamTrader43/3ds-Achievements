@@ -2,7 +2,7 @@
 #define GAMES_H
 
 // The games with a folder in /achievements/ holding definitions (the same files the
-// tracker reads), with their title and icon from the installed game.
+// tracker reads), with their title and icon from the folder's title.smdh.
 
 #include <3ds.h>
 
@@ -36,8 +36,8 @@ int     Games_MoveOldFolders(void);
 
 // Finds every game with at least one valid achievement, sorted by title. Another
 // release of a game (a folder with a version.txt) isn't a game of its own: its title
-// ID is added to the game's releases, and its title and icon are used when it's the
-// release that's installed.
+// ID is added to the game's releases. Title and icon come from the game folder's
+// title.smdh; a folder without one gets the installed release's (the game's own first).
 int     Games_Scan(Game *games, int capacity);
 
 // When the game was last played (played.h: seconds since 1970 by the 3DS's clock), from its
