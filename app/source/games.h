@@ -40,10 +40,18 @@ int     Games_MoveOldFolders(void);
 // release that's installed.
 int     Games_Scan(Game *games, int capacity);
 
+// When the game was last played (played.h: seconds since 1970 by the 3DS's clock), from its
+// played.txt (the tracker writes it when the game starts), else when its progress.txt last changed
+// (its latest unlock); 0 if neither says.
+u64     Games_LastPlayed(u64 titleId);
+
 // Reads hero.bin in the game's folder, the game's background (tools/hero_art.py
 // makes it), into pixels (HERO_BYTES, the wide format of hero.h; an older screen-sized
 // file gets its edges mirrored into the margins). False if the game doesn't have one.
+// The last few read are kept in memory, so going back to a game doesn't read its file
+// again; Games_ForgetHeroes drops them (the files may have changed: a download).
 bool    Games_LoadHero(u64 titleId, u8 *pixels);
+void    Games_ForgetHeroes(void);
 
 // Reads /achievements/<TitleID>/trophy.bin, the game's own achievement icons
 // (tools/trophy_art.py makes it). False if the game doesn't have any.

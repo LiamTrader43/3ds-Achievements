@@ -131,12 +131,67 @@ bool    Ui_IsStore(int position);
 // Sets up the store's tile and reads what's been bought (once, when the app opens).
 void    Ui_StoreInit(void);
 
-// Item i's icon (48x48 like a trophy): its own, or the store's bag.
+// Item i's icon (48x48 like a trophy): its own, a corner of its theme's picture (preview.h), or
+// the store's bag.
 const u16 *Ui_StoreIcon(int i);
+
+// A picture of what a theme looks like (its top screen, preview.h), made smaller to w x h (at most
+// 400 x 240) at (x, y): store item i's theme, or theme i of the settings' theme list (MENU_THEMES:
+// Theme_Info's order). False, with nothing drawn, if there's none (not a theme, no picture yet).
+bool    Ui_DrawStorePreview(gfxScreen_t screen, int i, int x, int y, int w, int h);
+bool    Ui_DrawThemePreview(gfxScreen_t screen, int i, int x, int y, int w, int h);
 
 // The store's background (hero.h's format), for themes that show one: a warm glow behind the
 // row, fading into the dark.
 void    Ui_StoreBackground(u8 *pixels);
+
+// ---- Sections (theme API 11): Home, Library and Store, switched with L and R while no game is
+// open, for a theme that shows them (Theme_SetSections). Without one, the row of games ends in the
+// store as before.
+enum { SECTION_HOME, SECTION_LIBRARY, SECTION_STORE, SECTION_COUNT };
+extern int          g_section;
+bool        Ui_Sections(void);                      // the theme in use shows them
+const char *Ui_SectionName(int section);            // "Home", "Library", "Store"
+
+// When each game (g_games) was last played (played.h: seconds since 1970 by the 3DS's clock; 0:
+// not known). g_games is sorted by it, most recent first (library.c).
+extern u64          g_lastPlayed[MAX_GAMES];
+// As a theme shows it: "Today", "Yesterday", "3 days ago", "Mar 4", "Mar 4, 2025", or "Not yet".
+void        Ui_LastPlayed(int game, char *out, size_t size);
+
+// Home: the HOME_GAMES most recently played games (positions 0.. Ui_HomeGames() - 1, the same as
+// their index in g_games), then a position for every game, which opens the Library: at the
+// theme's Theme.minPositions - 1 at least (empty positions before it). The store isn't in the
+// row: Ui_StorePosition() is past it, the position the Store section shows.
+#define HOME_GAMES  7
+int         Ui_HomeGames(void);
+int         Ui_AllPosition(void);
+bool        Ui_IsAll(int position);
+
+// The Library: every game, sorted, filtered and searched. g_library[0..g_libraryCount) are
+// indices into g_games, g_librarySelected the one highlighted (an index into g_library), and
+// g_libraryTop the first row shown (of the theme's ThemeSections.libraryColumns across).
+enum { SORT_RECENT, SORT_NAME, SORT_MOST_DONE, SORT_LEAST_DONE, SORT_POINTS, SORT_COUNT };
+enum { SHOW_ALL, SHOW_IN_PROGRESS, SHOW_NOT_STARTED, SHOW_COMPLETE, SHOW_COUNT };
+extern int          g_library[MAX_GAMES];
+extern int          g_libraryCount;
+extern int          g_librarySelected;
+extern int          g_libraryTop;
+extern int          g_librarySort, g_libraryShow;
+extern char         g_libraryQuery[32];             // what was searched for ("": nothing)
+const char *Ui_SortName(int sort);                  // "Recently played"...
+const char *Ui_ShowName(int show);                  // "All games"...
+// The sort and filter sheet (SELECT) is open, and the line highlighted: SORT_* in its first
+// column, SORT_COUNT + SHOW_* in the second.
+extern bool         g_sortOpen;
+extern int          g_sortCursor;
+
+// (main.c) g_lastPlayed read and g_games sorted by it (after Games_Scan); the Library's list made
+// again (after a change to the games, the sort, the filter or the search); the search set from
+// the keyboard's text (UTF-8).
+void        Library_SortGames(void);
+void        Library_Update(void);
+void        Library_SetQuery(const char *utf8);
 
 // The achievement trophy to draw: the game's own icons if it has them.
 const u16 *Ui_Trophy(bool unlocked);
@@ -188,6 +243,11 @@ bool    Ui_HotkeyRosalina(u32 keys);
 enum { MENU_SETTINGS, MENU_THEMES, MENU_SOUNDS };     // MENU_SOUNDS: the sound sets, then Off
 extern int          g_menu;
 extern int          g_menuScroll;
+// While the settings are open (main.c sets these before drawing), the line highlighted: for a theme
+// that shows its usual top screen then (Theme.drawSettingsTop NULL) and draws the theme list's
+// picture on it (Modern). Not in theme_api.h: add-ons have their own drawSettingsTop.
+extern bool         g_settingsOpen;
+extern int          g_settingsItem;
 typedef struct
 {
     const char *name, *value, *description;

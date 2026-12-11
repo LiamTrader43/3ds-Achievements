@@ -296,6 +296,11 @@ $(OUTPUT).elf	:	$(OFILES)
 	@echo $(notdir $<)
 	@$(bin2o)
 
+# (data/preview_<theme>.png: the pictures of the themes that come with the app, source/preview.h)
+%.png.o	%_png.h :	%.png
+	@echo $(notdir $<)
+	@$(bin2o)
+
 #---------------------------------------------------------------------------------
 .PRECIOUS	:	%.t3x %.shbin
 #---------------------------------------------------------------------------------

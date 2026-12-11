@@ -155,6 +155,64 @@ void Draw_End(void)
     gspWaitForVBlank();
 }
 
+// ---- A cross-fade from what the screens show to what's drawn next: a copy of each as last
+// shown (the buffers Draw_End just swapped in, which s_top and s_fb still point to), mixed
+// back over each new frame.
+
+static u8  *s_snap[3];      // top left, top right, bottom
+static bool s_snapValid;
+
+bool Draw_Snapshot(void)
+{
+    s_snapValid = false;
+    if (s_top[0] == NULL || s_fb[GFX_BOTTOM] == NULL)
+        return false;                       // nothing shown yet
+    for (int i = 0; i < 3; i++)
+        if (s_snap[i] == NULL && (s_snap[i] = malloc((i == 2 ? BOTTOM_WIDTH : TOP_WIDTH) * COLUMN)) == NULL)
+            return false;
+    Draw_CopyWait();
+    memcpy(s_snap[0], s_top[0], TOP_WIDTH * COLUMN);
+    memcpy(s_snap[1], s_stereo ? s_top[1] : s_top[0], TOP_WIDTH * COLUMN);
+    memcpy(s_snap[2], s_fb[GFX_BOTTOM], BOTTOM_WIDTH * COLUMN);
+    s_snapValid = true;
+    return true;
+}
+
+// Each byte: the kept one's share 256 - level, the new one's level (two bytes at a time in
+// 16-bit lanes: 255 * 256 fits).
+static void CrossFade(u8 *buffer, const u8 *kept, int bytes, int level)
+{
+    const u32 a = (u32)level, b = 256 - a;
+    u32 *out = (u32 *)buffer;
+    const u32 *in = (const u32 *)kept;
+    for (int i = 0; i < bytes / 4; i++)
+    {
+        u32 n = out[i], o = in[i];
+        out[i] = ((((n & 0x00FF00FF) * a + (o & 0x00FF00FF) * b) >> 8) & 0x00FF00FF) |
+                 ((((n >> 8) & 0x00FF00FF) * a + ((o >> 8) & 0x00FF00FF) * b) & 0xFF00FF00);
+    }
+}
+
+void Draw_Blend(int level)
+{
+    if (!s_snapValid || level >= 256)
+        return;
+    level = level < 0 ? 0 : level;
+    Draw_CopyWait();
+    // Only screens drawn this frame (a kept one already shows the right picture).
+    for (int eye = 0; eye < Draw_Eyes(); eye++)
+        if (s_dirty1[eye] > s_dirty0[eye])
+        {
+            CrossFade(s_top[eye], s_snap[eye], TOP_WIDTH * COLUMN, level);
+            Dirty(eye, 0, TOP_WIDTH);
+        }
+    if (s_dirty1[2] > s_dirty0[2])
+    {
+        CrossFade(s_fb[GFX_BOTTOM], s_snap[2], BOTTOM_WIDTH * COLUMN, level);
+        Dirty(2, 0, BOTTOM_WIDTH);
+    }
+}
+
 // Pixel (x, y) in the back buffer, no checks: x already moved by the depth.
 static inline u8 *At(gfxScreen_t screen, int x, int y)
 {
@@ -603,15 +661,76 @@ int Draw_Text(gfxScreen_t screen, int x, int y, int scale, Color color, const ch
     return Pixels(pen64) - x;
 }
 
+// Text at any size up to scale 2's, for text that grows and shrinks with what it's on: zoom
+// 256 is scale 2's glyphs as they are, less is smaller in proportion (each pixel the average of
+// the glyph image under it). Nothing larger than scale 2.
+int Draw_TextZoomWidth(const char *text, int zoom)
+{
+    if (zoom >= 256)
+        return Draw_TextWidth(text, 2);
+    int pen64 = 0;
+    for (const char *s = text; *s != '\0'; s++)
+        pen64 += Glyph(2, (unsigned char)*s)->adv64;
+    return Pixels(pen64 * (zoom < 32 ? 32 : zoom) / 256);
+}
+
+int Draw_TextZoom(gfxScreen_t screen, int x, int y, int zoom, Color color, const char *text)
+{
+    if (zoom >= 256)
+        return Draw_Text(screen, x, y, 2, color, text, 0);
+    zoom = zoom < 32 ? 32 : zoom;
+    const float z = zoom / 256.0f, inv = 256.0f / zoom, area = z * z;
+    float pen = (float)x;
+    for (const char *s = text; *s != '\0'; s++)
+    {
+        const FontGlyph *g = Glyph(2, (unsigned char)*s);
+        const unsigned char *alpha = s_faces[1].alpha + g->off;
+        float left = pen + g->x * z, top = y + g->y * z;    // the glyph image's corner, on the screen
+        int x0 = (int)floorf(left), y0 = (int)floorf(top);
+        int w = (int)ceilf(left + g->w * z) - x0, h = (int)ceilf(top + g->h * z) - y0, dx0, dx1, dy0, dy1;
+        int sx = Shifted(screen, x0);
+        if (g->w > 0 && g->h > 0 && Clip(screen, sx, y0, w, h, &dx0, &dx1, &dy0, &dy1))
+            for (int col = dx0; col < dx1; col++)
+            {
+                // The image's columns under this pixel, and how much of each.
+                float u0 = (x0 + col - left) * inv, u1 = u0 + inv;
+                int   t0 = u0 > 0 ? (int)u0 : 0, t1 = (int)ceilf(u1);
+                t1 = t1 > g->w ? g->w : t1;
+                u8 *p = At(screen, sx + col, y0 + dy0);
+                for (int row = dy0; row < dy1; row++, p -= 3)
+                {
+                    float v0 = (y0 + row - top) * inv, v1 = v0 + inv, sum = 0;
+                    int   r0 = v0 > 0 ? (int)v0 : 0, r1 = (int)ceilf(v1);
+                    r1 = r1 > g->h ? g->h : r1;
+                    for (int r = r0; r < r1; r++)
+                    {
+                        float ry = (v1 < r + 1 ? v1 : r + 1) - (v0 > r ? v0 : r);
+                        const unsigned char *a = alpha + r * g->w;
+                        for (int t = t0; t < t1; t++)
+                            if (a[t] != 0)
+                                sum += a[t] * ry * ((u1 < t + 1 ? u1 : t + 1) - (u0 > t ? u0 : t));
+                    }
+                    int cover = (int)(sum * area + 0.5f);
+                    if (cover > 0)
+                        Mixed(p, color, s_cover16[cover > 255 ? 255 : cover]);
+                }
+            }
+        pen += g->adv64 * z / 64.0f;
+    }
+    return (int)(pen + 0.5f) - x;
+}
+
 void Draw_DimHero(const u8 *pixels, u8 *dimmed)
 {
-    for (int x = 0; x < HERO_WIDTH; x++)
+    // Each byte of a column's level (out of 256), worked out once: a division per pixel is slow
+    // on the 3DS (it has no divide instruction).
+    static u8 level[HERO_HEIGHT * 3];
+    if (level[0] == 0)
         for (int row = 0; row < HERO_HEIGHT; row++)     // row 0 is the bottom of the screen
-        {
-            int level = 40 + 110 * row / (HERO_HEIGHT - 1);                     // out of 256
-            for (int c = 0; c < 3; c++, pixels++, dimmed++)
-                *dimmed = (u8)(*pixels * level >> 8);
-        }
+            level[row * 3] = level[row * 3 + 1] = level[row * 3 + 2] = (u8)(40 + 110 * row / (HERO_HEIGHT - 1));
+    for (int x = 0; x < HERO_WIDTH; x++, pixels += HERO_HEIGHT * 3, dimmed += HERO_HEIGHT * 3)
+        for (int i = 0; i < HERO_HEIGHT * 3; i++)
+            dimmed[i] = (u8)(pixels[i] * level[i] >> 8);
 }
 
 // Screen columns x0 to x1 of the current eye's image: the background's columns from + x,

@@ -40,7 +40,7 @@
 #include "ui.h"
 #include "update.h"
 
-#define THEME_API_VERSION   10      // 2: ThemeInfo.description, Theme.description/pickColumns, the menu (g_menu)
+#define THEME_API_VERSION   12      // 2: ThemeInfo.description, Theme.description/pickColumns, the menu (g_menu)
                                     // 3: g_missable
                                     // 4: achievements done in parts (g_partsDone ... g_partDone)
                                     // 5: each achievement's own picture (Ui_AchievementIcon)
@@ -50,6 +50,8 @@
                                     // 8: the theme's look in games (Theme_SetOverlay)
                                     // 9: copies made by the GPU (Draw_Alloc ... Draw_CopyWait)
                                     // 10: store items unlocked by finishing games (Store_Needs)
+                                    // 11: Home, Library and Store (Theme_SetSections)
+                                    // 12: pictures of the themes (Ui_DrawStorePreview, Ui_DrawThemePreview)
 #define THEME_API_OLDEST    2
 
 // What a theme says about itself (its THEME_MODULE_DEFINE), read before any of its code runs.
@@ -124,7 +126,12 @@ typedef struct
 #define THEME_API_ADDED(X)     X(Ui_AchievementIcon) X(Ui_Measured) X(Theme_PickTaps) X(Theme_SetFlags) X(Draw_Pixels) \
                                X(Theme_SetOverlay) \
                                X(Draw_Alloc) X(Draw_Buffer) X(Draw_Flush) X(Draw_CopyStart) X(Draw_CopyWait) \
-                               X(Store_Needs)
+                               X(Store_Needs) \
+                               X(Ui_Sections) X(Ui_SectionName) X(Ui_LastPlayed) X(Ui_HomeGames) X(Ui_AllPosition) \
+                               X(Ui_IsAll) X(Ui_SortName) X(Ui_ShowName) X(Theme_SetSections) \
+                               X(g_section) X(g_lastPlayed) X(g_library) X(g_libraryCount) X(g_librarySelected) \
+                               X(g_libraryTop) X(g_librarySort) X(g_libraryShow) X(g_libraryQuery) X(g_sortOpen) X(g_sortCursor) \
+                               X(Ui_DrawStorePreview) X(Ui_DrawThemePreview)
 
 // A pointer to each of them, in the lists' order.
 typedef struct ThemeApi
@@ -148,7 +155,9 @@ typedef struct ThemeApi
 #define THEME_API_SIZE_7    offsetof(ThemeApi, Theme_SetOverlay)
 #define THEME_API_SIZE_8    offsetof(ThemeApi, Draw_Alloc)
 #define THEME_API_SIZE_9    offsetof(ThemeApi, Store_Needs)
-#define THEME_API_SIZE_10   sizeof(ThemeApi)
+#define THEME_API_SIZE_10   offsetof(ThemeApi, Ui_Sections)
+#define THEME_API_SIZE_11   offsetof(ThemeApi, Ui_DrawStorePreview)
+#define THEME_API_SIZE_12   sizeof(ThemeApi)
 
 // A theme's entry point (the .theme file's ELF entry): keeps api and returns its Theme, or
 // NULL if it can't run with this app.

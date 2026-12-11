@@ -151,6 +151,32 @@ extern const ThemeApi *theme_api;
 #if THEME_MODULE_API >= 10
 #define Store_Needs             (theme_api->Store_Needs)
 #endif
+#if THEME_MODULE_API >= 11
+#define Ui_Sections             (theme_api->Ui_Sections)
+#define Ui_SectionName          (theme_api->Ui_SectionName)
+#define Ui_LastPlayed           (theme_api->Ui_LastPlayed)
+#define Ui_HomeGames            (theme_api->Ui_HomeGames)
+#define Ui_AllPosition          (theme_api->Ui_AllPosition)
+#define Ui_IsAll                (theme_api->Ui_IsAll)
+#define Ui_SortName             (theme_api->Ui_SortName)
+#define Ui_ShowName             (theme_api->Ui_ShowName)
+#define Theme_SetSections       (theme_api->Theme_SetSections)
+#define g_section               (*theme_api->g_section)
+#define g_lastPlayed            (*theme_api->g_lastPlayed)
+#define g_library               (*theme_api->g_library)
+#define g_libraryCount          (*theme_api->g_libraryCount)
+#define g_librarySelected       (*theme_api->g_librarySelected)
+#define g_libraryTop            (*theme_api->g_libraryTop)
+#define g_librarySort           (*theme_api->g_librarySort)
+#define g_libraryShow           (*theme_api->g_libraryShow)
+#define g_libraryQuery          (*theme_api->g_libraryQuery)
+#define g_sortOpen              (*theme_api->g_sortOpen)
+#define g_sortCursor            (*theme_api->g_sortCursor)
+#endif
+#if THEME_MODULE_API >= 12
+#define Ui_DrawStorePreview     (theme_api->Ui_DrawStorePreview)
+#define Ui_DrawThemePreview     (theme_api->Ui_DrawThemePreview)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

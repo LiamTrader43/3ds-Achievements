@@ -73,16 +73,19 @@ static bool SizeAllowed(const char *name, uint32_t size)
     return false;
 }
 
-// A store file's name: the list (items.txt), or a theme's <name>.theme, name 1-15 of a-z 0-9 _ -
+// A store file's name: the list (items.txt), a theme's <name>.theme or its picture <name>.png, name 1-15 of a-z 0-9 _ -
 // (store.c's rule).
 bool UpdateTree_StoreName(const char *name)
 {
     size_t length = strlen(name);
     if (strcmp(name, "items.txt") == 0)
         return true;
-    if (length < 7 || length > 21 || strcmp(name + length - 6, ".theme") != 0)
+    // <name>.theme, or its picture <name>.png (preview.h); name 1-15 of a-z 0-9 _ -.
+    size_t suffix = length > 6 && strcmp(name + length - 6, ".theme") == 0 ? 6 :
+                    length > 4 && strcmp(name + length - 4, ".png") == 0 ? 4 : 0;
+    if (suffix == 0 || length - suffix < 1 || length - suffix > 15)
         return false;
-    for (size_t i = 0; i < length - 6; i++)
+    for (size_t i = 0; i < length - suffix; i++)
         if (!((name[i] >= 'a' && name[i] <= 'z') || (name[i] >= '0' && name[i] <= '9') || name[i] == '_' || name[i] == '-'))
             return false;
     return true;

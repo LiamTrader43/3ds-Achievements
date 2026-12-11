@@ -150,6 +150,41 @@ typedef struct ThemeOverlay
 // Kept only while that theme is in use (e.g. say it in reset).
 void            Theme_SetOverlay(const Theme *theme, const ThemeOverlay *overlay);
 const ThemeOverlay *Theme_Overlay(void);
+// Home, Library and Store (theme API 11; ui.h: g_section), switched with L and R while no game is
+// open. A theme that says so (e.g. in its reset) shows them: Home is its row of games (drawTop,
+// drawBottom), the HOME_GAMES most recently played and a position for every game (Ui_IsAll) where
+// the store was; the Library and the Store's top screen are drawn by these; the Store's bottom
+// screen is drawBottom at Ui_StorePosition() (its items, A buys). Each top screen shows the
+// sections somewhere (g_section: the one shown). Kept only while that theme is in use; a theme
+// that doesn't say keeps the row of games ending in the store.
+typedef struct ThemeSections
+{
+    // The Library's games: this many across, this many rows shown at once (Up/Down move a row;
+    // g_libraryTop follows the highlighted game).
+    int     libraryColumns, libraryRows;
+    // The top screen in the Library (game: the highlighted game, an index in g_games, or -1 when
+    // there's none) and in the Store (its items' g_selected): once for each eye like drawTop, after
+    // drawTopBackground (in every section), together setting every pixel, with the game's (or the
+    // store's) background faded in heroLevel far (0-256; g_heroReady). The Library's is also shown
+    // while that game is open.
+    void    (*drawLibraryTop)(int game, int heroLevel);
+    void    (*drawStoreTop)(int heroLevel);
+    // The Library's bottom screen, setting every pixel: the search, sort and filter bar and its
+    // games from row g_libraryTop (g_librarySelected highlighted; none if g_libraryCount is 0), or
+    // the sort and filter sheet (g_sortOpen, g_sortCursor).
+    void    (*drawLibraryBottom)(void);
+    // What's at x, y on the Library's bottom screen: a game (its index in g_library), LIBRARY_TAP_SEARCH,
+    // LIBRARY_TAP_SORT or LIBRARY_TAP_NONE; with the sheet open, the line there (like g_sortCursor) or
+    // LIBRARY_TAP_NONE. NULL: no taps.
+    int     (*libraryAt)(int x, int y);
+} ThemeSections;
+#define LIBRARY_TAP_NONE    -1
+#define LIBRARY_TAP_SEARCH  -2
+#define LIBRARY_TAP_SORT    -3
+void            Theme_SetSections(const Theme *theme, const ThemeSections *sections);
+// The theme in use's, or NULL (no sections).
+const ThemeSections *Theme_Sections(void);
+
 // The add-on file of the theme in use (false for a preinstalled one).
 bool            Theme_FilePath(char *path, size_t size);
 // A line in /achievements/theme.log.

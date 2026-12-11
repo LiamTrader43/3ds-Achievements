@@ -32,7 +32,7 @@ typedef struct
 // short.
 int     UpdateTree_Parse(const char *json, UpdateFile *files, int capacity);
 
-// Whether name is a store file's: items.txt, or <name>.theme with name 1-15 of a-z 0-9 _ - (store.c's rule).
+// Whether name is a store file's: items.txt, or <name>.theme / <name>.png (its picture) with name 1-15 of a-z 0-9 _ - (store.c's rule).
 bool    UpdateTree_StoreName(const char *name);
 
 // True if data is the file GitHub calls sha (the SHA-1 of "blob <size>\0" + the data).

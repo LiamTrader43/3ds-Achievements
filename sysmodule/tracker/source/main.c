@@ -26,6 +26,7 @@
 #include "look.h"
 #include "menu.h"
 #include "overlay.h"
+#include "played.h"
 #include "sfx.h"
 
 #define POLL_NS             (100 * 1000 * 1000LL)
@@ -959,6 +960,23 @@ static bool BootGuard(void)
     return !(g_exitWhenUp && !g_bootPending);
 }
 
+// A game with achievements started: when, in its folder (played.h), for the app's most recently
+// played games. Nothing if the clock isn't set.
+static void NotePlayed(void)
+{
+    char path[96], text[24];
+    u64  now = osGetTime() / 1000;
+    if (Achievements_Folder()[0] == '\0' || now < PLAYED_FROM_1900)
+        return;
+    now -= PLAYED_FROM_1900;
+    if (now < PLAYED_EARLIEST || now >= PLAYED_LATEST)
+        return;
+    snprintf(path, sizeof(path), "%s/" PLAYED_FILE, Achievements_Folder());
+    int n = snprintf(text, sizeof(text), "%llu\n", (unsigned long long)now);
+    if (!Platform_WriteFile(path, text, (uint32_t)n))
+        Log("played: couldn't write %s", path);
+}
+
 // The game closed (or another one started): everything it took goes back to the system.
 static void UnloadGame(void)
 {
@@ -1065,6 +1083,7 @@ int main(void)
                 Achievements_Count());
             if (Achievements_GameId() != titleId)
                 Log("game: another release of %016llX (version.txt)", (unsigned long long)Achievements_GameId());
+            NotePlayed();
             const char *patch = active ? FindGamePatch(titleId) : NULL;
             patched = patch != NULL && !PatchedGamesAllowed();
             LoadHotkey();           // the app may have changed it since the last game

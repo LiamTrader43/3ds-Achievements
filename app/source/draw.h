@@ -46,6 +46,12 @@ void    Draw_Depth(int depth);
 
 // Shows the frame (flushing only the columns drawn) and waits for the next vblank.
 void    Draw_End(void);
+// A cross-fade between two pictures of the screens (L and R changing the section): Draw_Snapshot
+// keeps both screens as they're shown now (false if it can't: no memory, nothing shown yet);
+// Draw_Blend(level), just before Draw_End, mixes that back over what this frame drew (level 0:
+// the kept picture, 256: the new one). Each frame of a fade is drawn whole.
+bool    Draw_Snapshot(void);
+void    Draw_Blend(int level);
 
 void    Draw_Rect(gfxScreen_t screen, int x, int y, int w, int h, Color color);
 
@@ -76,6 +82,11 @@ int     Draw_Text(gfxScreen_t screen, int x, int y, int scale, Color color, cons
 
 // Pixel width of text, as Draw_Text would draw it.
 int     Draw_TextWidth(const char *text, int scale);
+// Text at any size up to scale 2's, for text that grows and shrinks with what it's on: zoom
+// 256 = scale 2, 128 = half that (from scale 2's glyphs, each pixel the average of what's under
+// it). Returns the width drawn.
+int     Draw_TextZoom(gfxScreen_t screen, int x, int y, int zoom, Color color, const char *text);
+int     Draw_TextZoomWidth(const char *text, int zoom);
 
 // How many of text's first characters fit in width pixels.
 int     Draw_TextFit(const char *text, int scale, int width);

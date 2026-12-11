@@ -7,6 +7,7 @@
 #include "achievements.h"
 #include "autostart.h"
 #include "hotkey.h"
+#include "preview.h"
 #include "sound.h"
 #include "store_icon.h"
 #include "theme.h"
@@ -73,6 +74,8 @@ bool        g_canRestart;
 
 int         g_menu;
 int         g_menuScroll;
+bool        g_settingsOpen;
+int         g_settingsItem;
 
 UiTab       g_tabs[2];
 int         g_tabPressed = -1;
@@ -490,20 +493,56 @@ void Ui_PopupText(PopupText *t)
     }
 }
 
+int g_section = SECTION_HOME;
+
+bool Ui_Sections(void)
+{
+    return Theme_Sections() != NULL;
+}
+
+const char *Ui_SectionName(int section)
+{
+    static const char *const NAMES[SECTION_COUNT] = { "Home", "Library", "Store" };
+    return section >= 0 && section < SECTION_COUNT ? NAMES[section] : "";
+}
+
+int Ui_HomeGames(void)
+{
+    return g_gameCount < HOME_GAMES ? g_gameCount : HOME_GAMES;
+}
+
+int Ui_AllPosition(void)
+{
+    int last = g_theme->minPositions - 1;
+    return Ui_HomeGames() > last ? Ui_HomeGames() : last;
+}
+
+// (Only Home has an All position: in the Library a position is a game's index in g_games, which
+// can be the same number.)
+bool Ui_IsAll(int position)
+{
+    return Ui_Sections() && g_section == SECTION_HOME && g_gameCount > 0 && position == Ui_AllPosition();
+}
+
 int Ui_StorePosition(void)
 {
+    if (Ui_Sections())
+        return Ui_AllPosition() + 1;            // past Home's row: only the Store section shows it
     int last = g_theme->minPositions - 1;
     return g_gameCount > last ? g_gameCount : last;
 }
 
 int Ui_RowPositions(void)
 {
+    if (Ui_Sections())
+        return g_gameCount > 0 ? Ui_AllPosition() + 1 : g_theme->minPositions;
     return g_gameCount > 0 ? Ui_StorePosition() + 1 : g_theme->minPositions;
 }
 
+// (With sections only the Store section is the store: a Library game's index can be the same number.)
 bool Ui_IsStore(int position)
 {
-    return g_gameCount > 0 && position == Ui_StorePosition();
+    return g_gameCount > 0 && position == Ui_StorePosition() && (!Ui_Sections() || g_section == SECTION_STORE);
 }
 
 void Ui_StoreInit(void)
@@ -518,7 +557,21 @@ void Ui_StoreInit(void)
 const u16 *Ui_StoreIcon(int i)
 {
     const StoreItem *item = Store_Item(i);
-    return item != NULL && item->icon != NULL ? item->icon : STORE_ITEM;
+    if (item != NULL && item->icon != NULL)
+        return item->icon;
+    const u16 *icon = item != NULL && item->theme != NULL ? Preview_Icon(item->theme) : NULL;
+    return icon != NULL ? icon : STORE_ITEM;
+}
+
+bool Ui_DrawStorePreview(gfxScreen_t screen, int i, int x, int y, int w, int h)
+{
+    const StoreItem *item = Store_Item(i);
+    return item != NULL && item->theme != NULL && Preview_Draw(screen, item->theme, x, y, w, h);
+}
+
+bool Ui_DrawThemePreview(gfxScreen_t screen, int i, int x, int y, int w, int h)
+{
+    return i >= 0 && i < Theme_Count() && Preview_Draw(screen, Theme_Info(i)->id, x, y, w, h);
 }
 
 void Ui_StoreBackground(u8 *pixels)

@@ -62,23 +62,26 @@ static const Color OWNED = { 80, 170, 60 };              // an item already boug
 
 #define CREAM_RGB       { 241, 233, 163 }
 
-// Top screen.
-#define STATUS_Y        1
-#define HEADER_Y        17              // the screen's title, large
-#define DOTS1_Y         44
+// Top screen: the status bar, the sunken panel right under it (no title: the sections in the status
+// bar say where you are), a dotted line and the legend.
+#define STATUS_X        8               // the status bar's pills, in from the edges like the panel
+#define STATUS_Y        5
+#define STATUS_BOTTOM   (STATUS_Y + 17)
 #define TOP_PANEL_X     8
-#define TOP_PANEL_Y     50
+#define TOP_PANEL_Y     (STATUS_BOTTOM + 8)
 #define TOP_PANEL_W     384
-#define TOP_PANEL_H     154
-#define BIG_ICON        96
-#define BIG_ICON_X      (TOP_PANEL_X + 16)
+#define TOP_PANEL_H     (DOTS2_Y - 6 - TOP_PANEL_Y)
+#define BIG_ICON        104
+#define BIG_ICON_X      (TOP_PANEL_X + 18)
 #define BIG_ICON_Y      (TOP_PANEL_Y + (TOP_PANEL_H - BIG_ICON) / 2)
-#define INFO_X          (BIG_ICON_X + BIG_ICON + 18)
-#define INFO_W          (TOP_PANEL_X + TOP_PANEL_W - 14 - INFO_X)
+#define INFO_X          (BIG_ICON_X + BIG_ICON + 20)
+#define INFO_W          (TOP_PANEL_X + TOP_PANEL_W - 16 - INFO_X)
 #define DOTS2_Y         210
 #define LEGEND_Y        219
-// 3D (Draw_Depth: in front of the screen > 0 > behind it): the page (status bar, title, dotted
-// lines, legend) at the screen, the sunken panel and what's written on it a little behind, the
+#define KEY_W           12              // an L or R key on the sections' pill
+#define KEY_H           13
+// 3D (Draw_Depth: in front of the screen > 0 > behind it): the page (status bar, dotted line,
+// legend) at the screen, the sunken panel and what's written on it a little behind, the
 // games' icons in front of it, the highlighted one furthest, popups in front of everything.
 #define DEPTH_PANEL     -4
 #define DEPTH_ICON      -1              // a game in the row that isn't highlighted
@@ -196,11 +199,13 @@ static void DrawTabs(void)
         int   x = side == TAB_LEFT ? 0 : BOTTOM_WIDTH - TAB_W;
         Draw_RoundRectGradient(GFX_BOTTOM, side == TAB_LEFT ? x - radius : x, TAB_Y, TAB_W + radius, TAB_H + radius, radius,
                                pressed ? TAB_PRESSED_TOP : TAB_TOP, dark);
-        int lw = Draw_TextWidth(t->label, 1), gx = x + (TAB_W - TAB_GLYPH - 4 - lw) / 2;
+        // (A longer name, like SELECT, on a pill instead of the circle.)
+        int bw = Draw_TextWidth(t->button, 1), gw = t->button[0] != '\0' && t->button[1] != '\0' && bw + 6 > TAB_GLYPH ? bw + 6 : TAB_GLYPH;
+        int lw = Draw_TextWidth(t->label, 1), gx = x + (TAB_W - gw - 4 - lw) / 2;
         int gy = TAB_Y + (TAB_H - TAB_GLYPH) / 2;
-        Draw_RoundRect(GFX_BOTTOM, gx, gy, TAB_GLYPH, TAB_GLYPH, TAB_GLYPH / 2, WHITE);
-        Draw_Text(GFX_BOTTOM, gx + (TAB_GLYPH - Draw_TextWidth(t->button, 1)) / 2, gy + 1, 1, dark, t->button, 0);
-        Draw_Text(GFX_BOTTOM, gx + TAB_GLYPH + 4, gy + 1, 1, WHITE, t->label, 0);
+        Draw_RoundRect(GFX_BOTTOM, gx, gy, gw, TAB_GLYPH, TAB_GLYPH / 2, WHITE);
+        Draw_Text(GFX_BOTTOM, gx + (gw - bw) / 2, gy + 1, 1, dark, t->button, 0);
+        Draw_Text(GFX_BOTTOM, gx + gw + 4, gy + 1, 1, WHITE, t->label, 0);
     }
 }
 
@@ -236,11 +241,61 @@ static void CentredText(gfxScreen_t screen, int y, int scale, Color color, const
     Draw_Text(screen, (Draw_Width(screen) - Draw_TextWidth(text, scale)) / 2, y, scale, color, text, 0);
 }
 
-// The top screen's title under the status bar, and the dotted line under it.
-static void DrawHeader(const char *title)
+// How many lines Ui_DrawWrappedScaled would write text on, at most most; *split (if given) says
+// whether a word had to be cut.
+static int WrappedLines(const char *text, int scale, int width, int most, bool *split)
 {
-    CentredText(GFX_TOP, HEADER_Y, 2, ORANGE, title);
-    DrawDots(DOTS1_Y);
+    int n = 0;
+    if (split != NULL)
+        *split = false;
+    while (*text != '\0' && n < most)
+    {
+        while (*text == ' ')
+            text++;
+        int length = (int)strlen(text), fit = Draw_TextFit(text, scale, width), take = fit;
+        if (fit < length)
+        {
+            while (take > 0 && text[take] != ' ')
+                take--;
+            if (take == 0)
+            {
+                take = fit;
+                if (split != NULL)
+                    *split = true;
+            }
+        }
+        if (take == 0)
+            break;
+        n++;
+        text += take;
+    }
+    return n;
+}
+
+// The width to wrap a name of two lines at so that they come out about as long as each other
+// ("New Super / Mario Bros. 2", not "New Super Mario Bros. / 2"); width itself for one that fits on
+// one line or needs more than two.
+static int EvenWidth(const char *text, int scale, int width)
+{
+    bool split;
+    if (WrappedLines(text, scale, width, 3, &split) != 2 || split)
+        return width;
+    int lo = width / 2, hi = width;
+    while (lo < hi)
+    {
+        int mid = (lo + hi) / 2;
+        if (WrappedLines(text, scale, mid, 3, &split) <= 2 && !split)
+            hi = mid;
+        else
+            lo = mid + 1;
+    }
+    return lo;
+}
+
+// The top of a block h pixels high, centred in the top screen's panel.
+static int PanelCentre(int h)
+{
+    return TOP_PANEL_Y + (TOP_PANEL_H - h) / 2;
 }
 
 // The blue cursor around a button, drawn after it (over its shadow, which would hide the cursor's
@@ -289,19 +344,52 @@ static void ReadBattery(void)
     s_battery = Ui_Battery(&s_charging);
 }
 
+// A shoulder button's key on the sections' pill: its letter on a small rounded square, as in the
+// Modern theme (the face buttons stay round).
+static void DrawKey(int x, const char *letter)
+{
+    Draw_RoundRect(GFX_TOP, x, STATUS_Y + 2, KEY_W, KEY_H, 3, GLYPH);
+    Draw_Text(GFX_TOP, x + (KEY_W - Draw_TextWidth(letter, 1) + 1) / 2, STATUS_Y + 2, 1, GLYPH_TEXT, letter, 0);
+}
+
+// Home Library Store on a pill like the tracker's, centred between it and the clock: the one
+// shown orange and underlined, the L and R keys (the buttons that switch them) at the ends.
+static void DrawSections(int left, int right)
+{
+    const int gap = 8, pad = 3, kgap = 6;
+    int textW = 0;
+    for (int i = 0; i < SECTION_COUNT; i++)
+        textW += Draw_TextWidth(Ui_SectionName(i), 1);
+    int w = 2 * (pad + KEY_W + kgap) + textW + (SECTION_COUNT - 1) * gap, x = (left + right - w) / 2;
+    Draw_RoundRect(GFX_TOP, x - 1, STATUS_Y, w + 2, 17, 8, PILL_EDGE);
+    Draw_RoundRect(GFX_TOP, x, STATUS_Y + 1, w, 15, 7, PILL);
+    DrawKey(x + pad, "L");
+    DrawKey(x + w - pad - KEY_W, "R");
+    int tx = x + pad + KEY_W + kgap;
+    for (int i = 0; i < SECTION_COUNT; i++)
+    {
+        const char *name = Ui_SectionName(i);
+        int tw = Draw_TextWidth(name, 1);
+        Draw_Text(GFX_TOP, tx, STATUS_Y + 2, 1, i == g_section ? ORANGE : SOFT, name, 0);
+        if (i == g_section)
+            Draw_RoundRect(GFX_TOP, tx, STATUS_Y + 13, tw, 2, 1, ORANGE);
+        tx += tw + gap;
+    }
+}
+
 static void DrawStatusBar(void)
 {
     // The tracker, like the 3DS's wireless pill.
     const char *tracker = g_trackerRunning ? "Tracker on" : "Tracker off";
     int pw = Draw_TextWidth(tracker, 1) + 22;
-    Draw_RoundRect(GFX_TOP, 3, STATUS_Y, pw + 2, 17, 8, PILL_EDGE);
-    Draw_RoundRect(GFX_TOP, 4, STATUS_Y + 1, pw, 15, 7, PILL);
-    Draw_RoundRect(GFX_TOP, 9, STATUS_Y + 5, 7, 7, 3, g_trackerRunning ? ON : OFF);
-    Draw_Text(GFX_TOP, 20, STATUS_Y + 2, 1, TEXT, tracker, 0);
+    Draw_RoundRect(GFX_TOP, STATUS_X, STATUS_Y, pw + 2, 17, 8, PILL_EDGE);
+    Draw_RoundRect(GFX_TOP, STATUS_X + 1, STATUS_Y + 1, pw, 15, 7, PILL);
+    Draw_RoundRect(GFX_TOP, STATUS_X + 6, STATUS_Y + 5, 7, 7, 3, g_trackerRunning ? ON : OFF);
+    Draw_Text(GFX_TOP, STATUS_X + 17, STATUS_Y + 2, 1, TEXT, tracker, 0);
 
     // Battery: an outline filled in fifths, green while charging.
     ReadBattery();
-    const int bx = TOP_WIDTH - 26, by = STATUS_Y + 3;
+    const int bx = TOP_WIDTH - STATUS_X - 22, by = STATUS_Y + 3;
     Draw_RoundRect(GFX_TOP, bx, by, 20, 11, 2, BATTERY_EDGE);
     Draw_Rect(GFX_TOP, bx + 20, by + 3, 2, 5, BATTERY_EDGE);
     Draw_Rect(GFX_TOP, bx + 1, by + 1, 18, 9, CREAM);
@@ -312,9 +400,11 @@ static void DrawStatusBar(void)
     time_t now = time(NULL);
     struct tm *t = gmtime(&now);    // the 3DS's clock is already local time
     char clock[32];
-    strftime(clock, sizeof(clock), "%m/%d (%a) %H:%M", t);
+    strftime(clock, sizeof(clock), Ui_Sections() ? "%m/%d %H:%M" : "%m/%d (%a) %H:%M", t);   // (room for the sections)
     Draw_Text(GFX_TOP, bx - 6 - Draw_TextWidth(clock, 1), STATUS_Y + 2, 1, TEXT, clock, 0);
     s_clockMinute = now / 60;
+    if (Ui_Sections())
+        DrawSections(STATUS_X + pw + 2, bx - 6 - Draw_TextWidth(clock, 1));
 }
 
 // The clock moved on a minute, or the battery changed.
@@ -339,46 +429,52 @@ static void DrawSideArrow(int dir)
     DrawArrow(GFX_TOP, dir < 0 ? cx + 7 : cx - 8, cy, 5, dir, WHITE);
 }
 
-static void DrawGame(const Game *g, int selected)
+// A game's panel: its icon, name, unlocks and points, when it was last played (game, its index in
+// g_games, or -1 not to say), and which of count it is.
+static void DrawGame(const Game *g, int number, int count, int game)
 {
     char text[64];
 
     if (g->hasIcon)
     {
-        Draw_Shadow(GFX_TOP, BIG_ICON_X - 2, BIG_ICON_Y - 2, BIG_ICON + 4, BIG_ICON + 4, 14, 6, 3, 90, DEPTH_BIG_ICON);
+        Draw_Shadow(GFX_TOP, BIG_ICON_X - 2, BIG_ICON_Y - 2, BIG_ICON + 4, BIG_ICON + 4, 15, 6, 3, 90, DEPTH_BIG_ICON);
         Draw_Depth(DEPTH_BIG_ICON);
-        Draw_IconScaled(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, 12, g->icon, 0, &WHITE, 0);
+        Draw_IconScaled(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, 13, g->icon, 0, &WHITE, 0);
     }
     else
     {
         Draw_Depth(DEPTH_BIG_ICON);
-        Draw_RoundRect(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, BIG_ICON, 12, TRACK);
-        Ui_DrawWrapped(GFX_TOP, BIG_ICON_X + 8, BIG_ICON_Y + 8, BIG_ICON - 16, LINE_H + 4, TEXT, g->title, 4);
+        Draw_RoundRect(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, BIG_ICON, 13, TRACK);
+        Ui_DrawWrapped(GFX_TOP, BIG_ICON_X + 8, BIG_ICON_Y + 8, BIG_ICON - 16, LINE_H + 4, TEXT, g->title, 5);
     }
     Draw_Depth(DEPTH_PANEL);
 
-    // Its name, large if it fits.
-    int y = TOP_PANEL_Y + 30;
-    if (Draw_TextWidth(g->title, 2) <= INFO_W)
-    {
-        Draw_Text(GFX_TOP, INFO_X, y, 2, TITLE, g->title, 0);
-        y += 36;
-    }
-    else
-        y = Ui_DrawWrapped(GFX_TOP, INFO_X, y + 2, INFO_W, LINE_H + 4, TITLE, g->title, 2) + 10;
+    // Its name, large (on two lines if it needs them), then the unlocks, a bar, the points and
+    // when it was last played, all centred beside the icon.
+    int nameW = EvenWidth(g->title, 2, INFO_W), nameH = WrappedLines(g->title, 2, nameW, 2, NULL) * 2 * LINE_H + 14;
+    int y = PanelCentre(nameH + (game >= 0 ? 80 : 58)) + 2;
+    Ui_DrawWrappedScaled(GFX_TOP, INFO_X, y, nameW, 2 * LINE_H, 2, TITLE, g->title, 2);
+    y += nameH;
 
     if (g->total > 0 && g->unlocked == g->total)
         snprintf(text, sizeof(text), "All %d achievements unlocked", g->total);
     else
         snprintf(text, sizeof(text), "%d of %d achievements unlocked", g->unlocked, g->total);
     Draw_Text(GFX_TOP, INFO_X, y, 1, SOFT, text, 0);
-    DrawProgress(GFX_TOP, INFO_X, y + 20, INFO_W, 10, g->unlocked, g->total);
+    DrawProgress(GFX_TOP, INFO_X, y + 22, INFO_W, 10, g->unlocked, g->total);
     snprintf(text, sizeof(text), "%d / %d points", g->earned, g->points);
-    Draw_Text(GFX_TOP, INFO_X, y + 38, 1, TEXT, text, 0);
+    Draw_Text(GFX_TOP, INFO_X, y + 42, 1, TEXT, text, 0);
+    if (game >= 0)
+    {
+        char when[32];
+        Ui_LastPlayed(game, when, sizeof(when));
+        snprintf(text, sizeof(text), "Last played: %s", when);
+        Draw_Text(GFX_TOP, INFO_X, y + 64, 1, SOFT, text, 0);
+    }
 
     // Which game this is, like a page number.
-    snprintf(text, sizeof(text), "%d/%d", selected + 1, g_gameCount);
-    Draw_Text(GFX_TOP, TOP_PANEL_X + TOP_PANEL_W - 10 - Draw_TextWidth(text, 1), TOP_PANEL_Y + 6, 1, MUTED, text, 0);
+    snprintf(text, sizeof(text), "%d/%d", number + 1, count);
+    Draw_Text(GFX_TOP, TOP_PANEL_X + TOP_PANEL_W - 10 - Draw_TextWidth(text, 1), TOP_PANEL_Y + 7, 1, MUTED, text, 0);
 }
 
 // The store once it's open: its bag, its name, the Play Coins to spend, what's been bought.
@@ -387,21 +483,21 @@ static void DrawStorePanel(void)
     char text[48];
     int  count = Store_Count();
 
-    Draw_Shadow(GFX_TOP, BIG_ICON_X - 2, BIG_ICON_Y - 2, BIG_ICON + 4, BIG_ICON + 4, 14, 6, 3, 90, DEPTH_BIG_ICON);
+    Draw_Shadow(GFX_TOP, BIG_ICON_X - 2, BIG_ICON_Y - 2, BIG_ICON + 4, BIG_ICON + 4, 15, 6, 3, 90, DEPTH_BIG_ICON);
     Draw_Depth(DEPTH_BIG_ICON);
-    Draw_IconScaled(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, 12, g_storeTile.icon, 0, &WHITE, 0);
+    Draw_IconScaled(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, 13, g_storeTile.icon, 0, &WHITE, 0);
     Draw_Depth(DEPTH_PANEL);
 
-    int y = TOP_PANEL_Y + 30;
+    int y = PanelCentre(40 + 64) + 2;
     Draw_Text(GFX_TOP, INFO_X, y, 2, TITLE, "Store", 0);
-    DrawCoins(GFX_TOP, INFO_X, y + 36, TEXT, true);
+    DrawCoins(GFX_TOP, INFO_X, y + 40, TEXT, true);
     if (count > 0)
         snprintf(text, sizeof(text), "%d of %d items bought", Store_OwnedCount(), count);
     else
         snprintf(text, sizeof(text), "Nothing for sale yet");
-    Draw_Text(GFX_TOP, INFO_X, y + 56, 1, SOFT, text, 0);
+    Draw_Text(GFX_TOP, INFO_X, y + 62, 1, SOFT, text, 0);
     snprintf(text, sizeof(text), "%d Play Coins for every %d points", REWARD_COINS, REWARD_POINTS);
-    Draw_Text(GFX_TOP, INFO_X, y + 74, 1, SOFT, text, 0);
+    Draw_Text(GFX_TOP, INFO_X, y + 84, 1, SOFT, text, 0);
 }
 
 // The buttons below the panel (none while the settings are open), and the app's version at the
@@ -427,8 +523,8 @@ static void DrawLegend(bool buttons)
 #define ROW_ICON_BIG    72
 #define ROW_GAP         14
 #define ROW_SHOWN       5
-#define ROW_MIDDLE      (TOP_PANEL_Y + 50)      // the icons are centred on this row
-#define ROW_CAPTION_Y   (TOP_PANEL_Y + 99)
+#define ROW_MIDDLE      (TOP_PANEL_Y + 58)      // the icons are centred on this row
+#define ROW_CAPTION_Y   (TOP_PANEL_Y + 114)
 
 // A game's icon (or a "?" square) at size in a white frame; the highlighted one with a shadow and
 // the blue cursor around it.
@@ -454,7 +550,29 @@ static void DrawRowIcon(const Game *g, int x, int y, int size, bool highlighted)
 // What's at position i of the row: a game, or the store's tile.
 static const Game *RowGame(int i)
 {
-    return i < g_gameCount ? &g_games[i] : &g_storeTile;
+    return i < (Ui_Sections() ? Ui_HomeGames() : g_gameCount) ? &g_games[i] : &g_storeTile;
+}
+
+// Home's last position, every game (it opens the Library): a square of little squares in a white
+// frame, "All 50" under them; highlighted like a game.
+static void DrawAllIcon(int x, int y, int size, bool highlighted)
+{
+    char text[16];
+    int  radius = size / 8, depth = highlighted ? DEPTH_SELECTED : DEPTH_ICON;
+    Draw_Depth(DEPTH_PANEL);
+    if (highlighted)
+        Draw_Shadow(GFX_TOP, x - 2, y - 2, size + 4, size + 4, radius + 2, 6, 3, 90, depth);
+    Draw_Depth(depth);
+    Draw_RoundRect(GFX_TOP, x - 2, y - 2, size + 4, size + 4, radius + 2, WHITE);
+    Draw_RoundRect(GFX_TOP, x, y, size, size, radius, TRACK);
+    int cell = size * 8 / 56, step = size * 11 / 56, gx = x + (size - (2 * step + cell)) / 2, gy = y + size * 8 / 56;
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            Draw_RoundRect(GFX_TOP, gx + c * step, gy + r * step, cell, cell, 2, WHITE);
+    snprintf(text, sizeof(text), "All %d", g_gameCount);
+    Draw_Text(GFX_TOP, x + (size - Draw_TextWidth(text, 1)) / 2, y + size - 16, 1, WHITE, text, 0);
+    if (highlighted)
+        Draw_RoundRing(GFX_TOP, x - 5, y - 5, size + 10, size + 10, radius + 5, 3, CURSOR, 16);
 }
 
 static void DrawGameRow(int selected)
@@ -476,18 +594,31 @@ static void DrawGameRow(int selected)
         int size = i == selected ? ROW_ICON_BIG : ROW_ICON;
         if (i == selected)
             selectedX = x;
+        else if (Ui_IsAll(i))
+            DrawAllIcon(x, ROW_MIDDLE - size / 2, size, false);
         else
             DrawRowIcon(RowGame(i), x, ROW_MIDDLE - size / 2, size, false);
         x += size + ROW_GAP;
     }
-    DrawRowIcon(RowGame(selected), selectedX, ROW_MIDDLE - ROW_ICON_BIG / 2, ROW_ICON_BIG, true);
+    if (Ui_IsAll(selected))
+        DrawAllIcon(selectedX, ROW_MIDDLE - ROW_ICON_BIG / 2, ROW_ICON_BIG, true);
+    else
+        DrawRowIcon(RowGame(selected), selectedX, ROW_MIDDLE - ROW_ICON_BIG / 2, ROW_ICON_BIG, true);
 
     Draw_Depth(DEPTH_PANEL);
-    if (Ui_IsStore(selected))
+    if (Ui_IsAll(selected))
+    {
+        UiTotals all;
+        Ui_Totals(&all);
+        CentredText(GFX_TOP, ROW_CAPTION_Y, 2, TITLE, "All games");
+        snprintf(text, sizeof(text), "%d games, %d complete", g_gameCount, all.complete);
+        CentredText(GFX_TOP, ROW_CAPTION_Y + 28, 1, SOFT, text);
+    }
+    else if (Ui_IsStore(selected))
     {
         CentredText(GFX_TOP, ROW_CAPTION_Y, 2, TITLE, "Store");
         int w = DrawCoins(GFX_TOP, 0, 0, SOFT, false);
-        DrawCoins(GFX_TOP, (TOP_WIDTH - w) / 2, ROW_CAPTION_Y + 25, SOFT, true);
+        DrawCoins(GFX_TOP, (TOP_WIDTH - w) / 2, ROW_CAPTION_Y + 28, SOFT, true);
     }
     else
     {
@@ -495,7 +626,7 @@ static void DrawGameRow(int selected)
         Ui_EllipsizeScaled(text, sizeof(text), g->title, TOP_PANEL_W - 24, 2);
         CentredText(GFX_TOP, ROW_CAPTION_Y, 2, TITLE, text);
         snprintf(text, sizeof(text), "%d of %d achievements unlocked", g->unlocked, g->total);
-        CentredText(GFX_TOP, ROW_CAPTION_Y + 25, 1, SOFT, text);
+        CentredText(GFX_TOP, ROW_CAPTION_Y + 28, 1, SOFT, text);
     }
 
     if (first > 0)
@@ -510,7 +641,6 @@ static void DrawTop(int selected, int heroLevel)
     Draw_Depth(0);
     Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, CREAM);
     DrawStatusBar();
-    DrawHeader("3DS Achievements");
     DrawDots(DOTS2_Y);
     DrawLegend(true);
     Draw_Depth(DEPTH_PANEL);
@@ -518,8 +648,8 @@ static void DrawTop(int selected, int heroLevel)
 
     if (g_gameCount == 0)
     {
-        CentredText(GFX_TOP, TOP_PANEL_Y + 60, 1, TEXT, "No games with achievements found.");
-        CentredText(GFX_TOP, TOP_PANEL_Y + 82, 1, SOFT, "Definitions go in /achievements/<TitleID>/definitions.txt");
+        CentredText(GFX_TOP, PanelCentre(38), 1, TEXT, "No games with achievements found.");
+        CentredText(GFX_TOP, PanelCentre(38) + 22, 1, SOFT, "Definitions go in /achievements/<TitleID>/definitions.txt");
         return;
     }
     if (g_picking)
@@ -530,10 +660,10 @@ static void DrawTop(int selected, int heroLevel)
     if (Ui_IsStore(selected))
         DrawStorePanel();
     else
-        DrawGame(&g_games[selected], selected);
+        DrawGame(&g_games[selected], selected, Ui_Sections() ? Ui_HomeGames() : g_gameCount, Ui_Sections() ? selected : -1);
     if (selected > 0)
         DrawSideArrow(-1);
-    if (selected < Ui_RowPositions() - 1)
+    if (selected < (Ui_Sections() ? Ui_HomeGames() : Ui_RowPositions()) - 1)
         DrawSideArrow(1);
 }
 
@@ -661,7 +791,7 @@ static void DrawStats(int game, bool loaded)
 
     DrawAllGames();
 
-    DrawPage(GFX_BOTTOM, BOTTOM_WIDTH / 2, BAR_Y, game + 1, g_gameCount);
+    DrawPage(GFX_BOTTOM, BOTTOM_WIDTH / 2, BAR_Y, game + 1, Ui_Sections() ? Ui_RowPositions() : g_gameCount);
     DrawTabs();
 }
 
@@ -846,10 +976,41 @@ static void DrawDetails(void)
     DrawTabs();
 }
 
+// Every game, highlighted at the end of Home's row: their achievements and points added up, how
+// many are complete or not started; A opens the Library.
+static void DrawAllStats(void)
+{
+    char     text[128];
+    UiTotals all;
+    const int x = LIST_PANEL_X + 12, w = LIST_PANEL_W - 24;
+    int notStarted = 0;
+    for (int i = 0; i < g_gameCount; i++)
+        notStarted += g_games[i].unlocked == 0;
+    Ui_Totals(&all);
+    CentredText(GFX_BOTTOM, LIST_TITLE_Y, 1, TITLE, "All games");
+    Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
+    DrawStat(LIST_PANEL_Y + 8, "Achievements", all.unlocked, all.total);
+    DrawStat(LIST_PANEL_Y + 42, "Points", all.earned, all.points);
+    int y = LIST_PANEL_Y + 80;
+    Draw_Text(GFX_BOTTOM, x, y, 1, TEXT, "Games complete", 0);
+    snprintf(text, sizeof(text), "%d of %d", all.complete, g_gameCount);
+    Draw_Text(GFX_BOTTOM, x + w - Draw_TextWidth(text, 1), y, 1, TITLE, text, 0);
+    Draw_Text(GFX_BOTTOM, x, y + 20, 1, TEXT, "Not started", 0);
+    snprintf(text, sizeof(text), "%d of %d", notStarted, g_gameCount);
+    Draw_Text(GFX_BOTTOM, x + w - Draw_TextWidth(text, 1), y + 20, 1, TITLE, text, 0);
+    snprintf(text, sizeof(text), "Home shows the %d games played most recently. All of them are in the Library, "
+             "with search, sorting and filters.", HOME_GAMES);
+    Ui_DrawWrapped(GFX_BOTTOM, x, y + 46, w, LINE_H + 4, SOFT, text, 3);
+    DrawPage(GFX_BOTTOM, BOTTOM_WIDTH / 2, BAR_Y, Ui_AllPosition() + 1, Ui_RowPositions());
+    DrawTabs();
+}
+
 static void DrawBottom(int game, int scroll, bool details, bool loaded)
 {
     Draw_Rect(GFX_BOTTOM, 0, 0, BOTTOM_WIDTH, SCREEN_HEIGHT, CREAM);
-    if (game >= g_gameCount && !Ui_IsStore(game))
+    if (g_picking && Ui_IsAll(game))
+        DrawAllStats();
+    else if (game >= g_gameCount && !Ui_IsStore(game))
         Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
     else if (g_picking && Ui_IsStore(game))
         DrawStoreStats();
@@ -862,6 +1023,309 @@ static void DrawBottom(int game, int scroll, bool details, bool loaded)
     else
         DrawList(scroll, loaded);
 }
+
+// ---- The Library (theme API 11): the highlighted game's panel on the top screen; on the bottom, a
+// search field and a sort button over a grid of every game's icon (or the sort and filter sheet).
+
+#define LIB_TOOL_Y      (LIST_PANEL_Y + 5)
+#define LIB_TOOL_H      18
+#define LIB_SEARCH_X    (LIST_PANEL_X + 6)
+#define LIB_SEARCH_W    186
+#define LIB_SORT_X      (LIB_SEARCH_X + LIB_SEARCH_W + 6)
+#define LIB_SORT_W      (LIST_PANEL_X + LIST_PANEL_W - 6 - LIB_SORT_X)
+#define LIB_COLS        5
+#define LIB_ROWS        3
+#define LIB_CELL_W      60
+#define LIB_CELL_H      52
+#define LIB_GRID_X      (LIST_PANEL_X + 4)
+#define LIB_GRID_Y      (LIB_TOOL_Y + LIB_TOOL_H + 4)
+#define LIB_ICON        36
+#define SORT_LINE_Y     (LIST_PANEL_Y + 26)
+#define SORT_PITCH      30
+#define SORT_LINE_H     24
+#define SORT_COL_X(c)   (LIST_PANEL_X + 8 + (c) * 152)
+#define SORT_COL_W      144
+
+static void DrawLibraryTop(int game, int heroLevel)
+{
+    (void)heroLevel;
+    Draw_Depth(0);
+    Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, CREAM);
+    DrawStatusBar();
+    DrawDots(DOTS2_Y);
+    DrawLegend(true);
+    Draw_Depth(DEPTH_PANEL);
+    Draw_RoundRect(GFX_TOP, TOP_PANEL_X, TOP_PANEL_Y, TOP_PANEL_W, TOP_PANEL_H, 10, PANEL);
+    if (game < 0)
+        CentredText(GFX_TOP, PanelCentre(LINE_H), 1, TEXT, g_libraryQuery[0] != '\0' ? "No games match your search."
+                                                                              : "No games to show.");
+    else
+        DrawGame(&g_games[game], g_librarySelected, g_libraryCount, game);
+}
+
+// A magnifying glass with its top left at x, y.
+static void DrawMagnifier(int x, int y, Color color)
+{
+    Draw_RoundRing(GFX_BOTTOM, x, y, 9, 9, 4, 2, color, 16);
+    for (int k = 0; k < 3; k++)
+        Draw_Rect(GFX_BOTTOM, x + 7 + k, y + 7 + k, 2, 2, color);
+}
+
+// The search field (pale, like the tracker's pill) and the sort button.
+static void DrawLibraryTools(void)
+{
+    static const char *const SHORT[SORT_COUNT] = { "Recent", "Name", "Most done", "Least done", "Points" };
+    char text[64], label[64];
+    Draw_RoundRect(GFX_BOTTOM, LIB_SEARCH_X - 1, LIB_TOOL_Y - 1, LIB_SEARCH_W + 2, LIB_TOOL_H + 2, LIB_TOOL_H / 2 + 1, PILL_EDGE);
+    Draw_RoundRect(GFX_BOTTOM, LIB_SEARCH_X, LIB_TOOL_Y, LIB_SEARCH_W, LIB_TOOL_H, LIB_TOOL_H / 2, PILL);
+    DrawMagnifier(LIB_SEARCH_X + 7, LIB_TOOL_Y + 4, g_libraryQuery[0] != '\0' ? TEXT : SOFT);
+    int right = LIB_SEARCH_X + LIB_SEARCH_W - 3;
+    if (g_libraryQuery[0] != '\0')
+    {
+        // An x that clears it (B), and how many games it found.
+        int cx = right - 13;
+        Draw_RoundRect(GFX_BOTTOM, cx, LIB_TOOL_Y + 2, 14, 14, 7, SOFT);
+        for (int k = 0; k < 5; k++)
+        {
+            Draw_Rect(GFX_BOTTOM, cx + 4 + k, LIB_TOOL_Y + 6 + k, 1, 1, WHITE);
+            Draw_Rect(GFX_BOTTOM, cx + 9 - k, LIB_TOOL_Y + 6 + k, 1, 1, WHITE);
+        }
+        snprintf(text, sizeof(text), "%d of %d", g_libraryCount, g_gameCount);
+        int countX = cx - 5 - Draw_TextWidth(text, 1);
+        Draw_Text(GFX_BOTTOM, countX, LIB_TOOL_Y + 2, 1, SOFT, text, 0);
+        Ui_Ellipsize(label, sizeof(label), g_libraryQuery, countX - 6 - (LIB_SEARCH_X + 21));
+        Draw_Text(GFX_BOTTOM, LIB_SEARCH_X + 21, LIB_TOOL_Y + 2, 1, TEXT, label, 0);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Search %d game%s", g_gameCount, g_gameCount == 1 ? "" : "s");
+        Draw_Text(GFX_BOTTOM, LIB_SEARCH_X + 21, LIB_TOOL_Y + 2, 1, SOFT, text, 0);
+        DrawGlyph(GFX_BOTTOM, right - 15, LIB_TOOL_Y + 1, "Y", GLYPH, GLYPH_TEXT);
+    }
+
+    DrawButton(GFX_BOTTOM, LIB_SORT_X, LIB_TOOL_Y, LIB_SORT_W, LIB_TOOL_H, 8);
+    for (int k = 0; k < 3; k++)
+        Draw_RoundRect(GFX_BOTTOM, LIB_SORT_X + 8, LIB_TOOL_Y + 5 + 4 * k, 10 - 3 * k, 2, 1, TEXT);
+    if (g_libraryShow != SHOW_ALL)
+        snprintf(text, sizeof(text), "%s \xB7 %s", SHORT[g_librarySort], Ui_ShowName(g_libraryShow));
+    else
+        snprintf(text, sizeof(text), "%s", SHORT[g_librarySort]);
+    Ui_Ellipsize(label, sizeof(label), text, LIB_SORT_W - 30);
+    Draw_Text(GFX_BOTTOM, LIB_SORT_X + 23, LIB_TOOL_Y + 2, 1, TEXT, label, 0);
+}
+
+// One game in the grid: its icon in a white frame (initials when it has none), a bar under it,
+// an orange dot when every achievement is unlocked, the blue cursor when it's highlighted.
+static void DrawGridIcon(const Game *g, int x, int y, bool highlighted)
+{
+    const int size = LIB_ICON, radius = size / 8;
+    if (g->hasIcon)
+        Draw_IconScaled(GFX_BOTTOM, x, y, size, radius, g->icon, 0, &WHITE, 0);
+    else
+    {
+        char initials[3] = { 0 };
+        int  n = 0;
+        for (const char *c = g->title; *c != '\0' && n < 2; c++)
+        {
+            bool start = c == g->title || c[-1] == ' ' || c[-1] == ':' || c[-1] == '-';
+            if (start && ((*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || (unsigned char)*c >= 0xC0))
+                initials[n++] = *c >= 'a' && *c <= 'z' ? (char)(*c - 32) : *c;
+        }
+        Draw_RoundRect(GFX_BOTTOM, x - 2, y - 2, size + 4, size + 4, radius + 2, WHITE);
+        Draw_RoundRect(GFX_BOTTOM, x, y, size, size, radius, TRACK);
+        Draw_Text(GFX_BOTTOM, x + (size - Draw_TextWidth(initials, 1)) / 2, y + (size - LINE_H) / 2, 1, WHITE, initials, 0);
+    }
+    DrawProgress(GFX_BOTTOM, x - 2, y + size + 7, size + 4, 4, g->unlocked, g->total);
+    if (g->total > 0 && g->unlocked == g->total)
+    {
+        Draw_RoundRect(GFX_BOTTOM, x + size - 6, y - 5, 11, 11, 5, WHITE);
+        Draw_RoundRect(GFX_BOTTOM, x + size - 4, y - 3, 7, 7, 3, ORANGE);
+    }
+    if (highlighted)
+        Draw_RoundRing(GFX_BOTTOM, x - 5, y - 5, size + 10, size + 10, radius + 5, 3, CURSOR, 16);
+}
+
+// The sort and filter sheet: Sort by and Show, a button per line, the chosen ones with an orange
+// dot, the highlighted one with the blue cursor.
+static void DrawSortSheet(void)
+{
+    CentredText(GFX_BOTTOM, LIST_TITLE_Y, 1, TITLE, "Sort and filter");
+    Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
+    for (int column = 0; column < 2; column++)
+    {
+        int x = SORT_COL_X(column), lines = column == 0 ? SORT_COUNT : SHOW_COUNT;
+        Draw_Text(GFX_BOTTOM, x + 4, LIST_PANEL_Y + 6, 1, SOFT, column == 0 ? "Sort by" : "Show", 0);
+        for (int k = 0; k < lines; k++)
+        {
+            int  y = SORT_LINE_Y + k * SORT_PITCH, line = column == 0 ? k : SORT_COUNT + k;
+            bool chosen = column == 0 ? k == g_librarySort : k == g_libraryShow;
+            DrawButton(GFX_BOTTOM, x, y, SORT_COL_W, SORT_LINE_H, 8);
+            Draw_RoundRing(GFX_BOTTOM, x + 7, y + 6, 12, 12, 6, 2, chosen ? ORANGE : BADGE_OFF, 16);
+            if (chosen)
+                Draw_RoundRect(GFX_BOTTOM, x + 10, y + 9, 6, 6, 3, ORANGE);
+            Draw_Text(GFX_BOTTOM, x + 24, y + 5, 1, TEXT, column == 0 ? Ui_SortName(k) : Ui_ShowName(k), 0);
+            if (line == g_sortCursor)
+                DrawCursor(GFX_BOTTOM, x, y, SORT_COL_W, SORT_LINE_H, 8);
+        }
+    }
+    DrawTabs();
+}
+
+static void DrawLibraryBottom(void)
+{
+    Draw_Rect(GFX_BOTTOM, 0, 0, BOTTOM_WIDTH, SCREEN_HEIGHT, CREAM);
+    if (g_sortOpen)
+    {
+        DrawSortSheet();
+        return;
+    }
+    CentredText(GFX_BOTTOM, LIST_TITLE_Y, 1, TITLE, "Library");
+    Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
+    DrawLibraryTools();
+    if (g_libraryCount == 0)
+    {
+        CentredText(GFX_BOTTOM, LIB_GRID_Y + 44, 1, TEXT, "No games match.");
+        CentredText(GFX_BOTTOM, LIB_GRID_Y + 62, 1, SOFT,
+                    g_libraryQuery[0] != '\0' ? "B clears the search." : "SELECT changes what's shown.");
+    }
+    // The highlighted one last, so its cursor is over its neighbours.
+    int shown = -1;
+    for (int k = 0; k < LIB_COLS * LIB_ROWS; k++)
+    {
+        int i = g_libraryTop * LIB_COLS + k;
+        if (i >= g_libraryCount)
+            break;
+        if (i == g_librarySelected)
+        {
+            shown = k;
+            continue;
+        }
+        DrawGridIcon(&g_games[g_library[i]], LIB_GRID_X + (k % LIB_COLS) * LIB_CELL_W + (LIB_CELL_W - LIB_ICON) / 2,
+                     LIB_GRID_Y + (k / LIB_COLS) * LIB_CELL_H + 4, false);
+    }
+    if (shown >= 0)
+        DrawGridIcon(&g_games[g_library[g_librarySelected]], LIB_GRID_X + (shown % LIB_COLS) * LIB_CELL_W + (LIB_CELL_W - LIB_ICON) / 2,
+                     LIB_GRID_Y + (shown / LIB_COLS) * LIB_CELL_H + 4, true);
+    if (g_libraryCount > 0)
+        DrawPage(GFX_BOTTOM, BOTTOM_WIDTH / 2, BAR_Y, g_librarySelected + 1, g_libraryCount);
+    DrawTabs();
+}
+
+static int LibraryAt(int x, int y)
+{
+    if (g_sortOpen)
+    {
+        for (int column = 0; column < 2; column++)
+            for (int k = 0; k < (column == 0 ? SORT_COUNT : SHOW_COUNT); k++)
+            {
+                int left = SORT_COL_X(column), top = SORT_LINE_Y + k * SORT_PITCH;
+                if (x >= left && x < left + SORT_COL_W && y >= top && y < top + SORT_LINE_H)
+                    return column == 0 ? k : SORT_COUNT + k;
+            }
+        return LIBRARY_TAP_NONE;
+    }
+    if (y >= LIB_TOOL_Y && y < LIB_TOOL_Y + LIB_TOOL_H)
+        return x < LIB_SORT_X ? LIBRARY_TAP_SEARCH : LIBRARY_TAP_SORT;
+    if (x >= LIB_GRID_X && x < LIB_GRID_X + LIB_COLS * LIB_CELL_W && y >= LIB_GRID_Y && y < LIB_GRID_Y + LIB_ROWS * LIB_CELL_H)
+    {
+        int i = (g_libraryTop + (y - LIB_GRID_Y) / LIB_CELL_H) * LIB_COLS + (x - LIB_GRID_X) / LIB_CELL_W;
+        return i < g_libraryCount ? i : LIBRARY_TAP_NONE;
+    }
+    return LIBRARY_TAP_NONE;
+}
+
+// The Store's top screen: the item highlighted in its list in the panel (its icon, name, price,
+// what it is), or the store itself until its items are shown.
+// A theme's picture (preview.h) at the left of the panel in a white frame, like the big icon;
+// store item i's (store) or the settings' theme list's line i. False (nothing drawn) if it has none.
+#define PREVIEW_SHOWN_W 180
+#define PREVIEW_SHOWN_H 108
+#define PREVIEW_X       (TOP_PANEL_X + 16)
+#define PREVIEW_Y       (TOP_PANEL_Y + (TOP_PANEL_H - PREVIEW_SHOWN_H) / 2)
+#define PREVIEW_INFO_X  (PREVIEW_X + PREVIEW_SHOWN_W + 18)
+#define PREVIEW_INFO_W  (TOP_PANEL_X + TOP_PANEL_W - 16 - PREVIEW_INFO_X)
+static bool DrawPreview(bool store, int i)
+{
+    Draw_Depth(DEPTH_BIG_ICON);
+    bool shown = store ? Ui_DrawStorePreview(GFX_TOP, i, PREVIEW_X, PREVIEW_Y, PREVIEW_SHOWN_W, PREVIEW_SHOWN_H)
+                       : Ui_DrawThemePreview(GFX_TOP, i, PREVIEW_X, PREVIEW_Y, PREVIEW_SHOWN_W, PREVIEW_SHOWN_H);
+    if (shown)
+    {
+        Draw_Depth(DEPTH_PANEL);
+        Draw_Shadow(GFX_TOP, PREVIEW_X - 3, PREVIEW_Y - 3, PREVIEW_SHOWN_W + 6, PREVIEW_SHOWN_H + 6, 5, 6, 3, 90, DEPTH_BIG_ICON);
+        Draw_Depth(DEPTH_BIG_ICON);
+        Draw_RoundRing(GFX_TOP, PREVIEW_X - 3, PREVIEW_Y - 3, PREVIEW_SHOWN_W + 6, PREVIEW_SHOWN_H + 6, 5, 3, WHITE, 16);
+    }
+    Draw_Depth(DEPTH_PANEL);
+    return shown;
+}
+
+static void DrawStoreTop(int heroLevel)
+{
+    char text[64];
+    (void)heroLevel;
+    Draw_Depth(0);
+    Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, CREAM);
+    DrawStatusBar();
+    DrawDots(DOTS2_Y);
+    DrawLegend(true);
+    Draw_Depth(DEPTH_PANEL);
+    Draw_RoundRect(GFX_TOP, TOP_PANEL_X, TOP_PANEL_Y, TOP_PANEL_W, TOP_PANEL_H, 10, PANEL);
+    const StoreItem *item = g_count > 0 ? Store_Item(g_selected) : NULL;
+    if (item == NULL)
+    {
+        DrawStorePanel();
+        return;
+    }
+    // Its picture (else its icon), then its name (large, on two lines if it needs them), the price
+    // and what it is, centred beside it.
+    bool picture = DrawPreview(true, g_selected);
+    if (!picture)
+    {
+        Draw_Shadow(GFX_TOP, BIG_ICON_X - 2, BIG_ICON_Y - 2, BIG_ICON + 4, BIG_ICON + 4, 15, 6, 3, 90, DEPTH_BIG_ICON);
+        Draw_Depth(DEPTH_BIG_ICON);
+        Draw_IconScaled(GFX_TOP, BIG_ICON_X, BIG_ICON_Y, BIG_ICON, 13, Ui_StoreIcon(g_selected), 0, &WHITE, 0);
+        Draw_Depth(DEPTH_PANEL);
+    }
+    const int infoX = picture ? PREVIEW_INFO_X : INFO_X, infoW = picture ? PREVIEW_INFO_W : INFO_W, most = picture ? 6 : 4;
+    int nameW = EvenWidth(item->name, 2, infoW), nameH = WrappedLines(item->name, 2, nameW, 2, NULL) * 2 * LINE_H + 12;
+    int lines = WrappedLines(item->description, 1, infoW, most, NULL);
+    if (nameH + 26 + lines * (LINE_H + 4) > TOP_PANEL_H - 16)
+        lines = (TOP_PANEL_H - 16 - nameH - 26) / (LINE_H + 4);     // (a long one is cut short)
+    int y = PanelCentre(nameH + 26 + lines * (LINE_H + 4)) + 2;
+    Ui_DrawWrappedScaled(GFX_TOP, infoX, y, nameW, 2 * LINE_H, 2, TITLE, item->name, 2);
+    y += nameH;
+    const char *needs = Store_Needs(g_selected);
+    if (Store_Owned(g_selected))
+        DrawBadge(GFX_TOP, infoX, y, "Owned", OWNED);
+    else if (needs != NULL)
+    {
+        int w = DrawBadge(GFX_TOP, infoX, y, "Locked", BADGE_OFF);
+        Ui_Ellipsize(text, sizeof(text), needs, infoW - w - 8);
+        Draw_Text(GFX_TOP, infoX + w + 8, y, 1, ORANGE, text, 0);
+    }
+    else if (item->price == 0)
+        Draw_Text(GFX_TOP, infoX, y, 1, TITLE, "Free", 0);
+    else
+    {
+        DrawCoin(GFX_TOP, infoX, y + 2, g_coins >= item->price);
+        snprintf(text, sizeof(text), "%d Play Coins", item->price);
+        Draw_Text(GFX_TOP, infoX + COIN_SIZE + COIN_GAP, y, 1, g_coins >= item->price ? TITLE : SOFT, text, 0);
+    }
+    Ui_DrawWrapped(GFX_TOP, infoX, y + 26, infoW, LINE_H + 4, SOFT, item->description, lines);
+    snprintf(text, sizeof(text), "%d/%d", g_selected + 1, g_count);
+    Draw_Text(GFX_TOP, TOP_PANEL_X + TOP_PANEL_W - 10 - Draw_TextWidth(text, 1), TOP_PANEL_Y + 7, 1, MUTED, text, 0);
+}
+
+static const ThemeSections SECTIONS_3DS =
+{
+    .libraryColumns = LIB_COLS,
+    .libraryRows = LIB_ROWS,
+    .drawLibraryTop = DrawLibraryTop,
+    .drawStoreTop = DrawStoreTop,
+    .drawLibraryBottom = DrawLibraryBottom,
+    .libraryAt = LibraryAt,
+};
 
 // ---- Popups: a dialog box over the dimmed top screen, its choices as buttons
 
@@ -932,7 +1396,7 @@ static void DrawPopup(bool alone)
 // one) in a panel on the bottom, Back and Save to SD as tabs.
 
 #define SHARE_SHOWN     180             // the image's size on the top screen
-#define SHARE_Y         (DOTS1_Y + 9)
+#define SHARE_Y         ((STATUS_BOTTOM + SCREEN_HEIGHT - SHARE_SHOWN) / 2)   // centred under the status bar
 #define QR_QUIET        4               // light modules around the code, as the standard asks
 #define QR_MOST         132             // most pixels the code (with its margin) may take
 static const Color GOOD = { 70, 150, 40 };
@@ -972,7 +1436,6 @@ static void DrawShareTop(void)
     Draw_Depth(0);
     Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, CREAM);
     DrawStatusBar();
-    DrawHeader("Share");
 
     const int x = (TOP_WIDTH - SHARE_SHOWN) / 2;
     Draw_Shadow(GFX_TOP, x - 3, SHARE_Y - 3, SHARE_SHOWN + 6, SHARE_SHOWN + 6, 6, 6, 3, 90, 0);
@@ -1051,18 +1514,35 @@ static void DrawSettingsTop(int item)
     Draw_Depth(0);
     Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, CREAM);
     DrawStatusBar();
-    DrawHeader(Ui_MenuTitle());
     DrawDots(DOTS2_Y);
     DrawLegend(false);
     Draw_Depth(DEPTH_PANEL);
     Draw_RoundRect(GFX_TOP, TOP_PANEL_X, TOP_PANEL_Y, TOP_PANEL_W, TOP_PANEL_H, 10, PANEL);
 
-    const int x = TOP_PANEL_X + 18, width = TOP_PANEL_W - 36;
-    Draw_Text(GFX_TOP, x, TOP_PANEL_Y + 22, 2, TITLE, set.name, 0);
+    // The theme list: the theme's picture, its name and whether it's in use beside it.
+    if (g_menu == MENU_THEMES && DrawPreview(false, item))
+    {
+        int nameW = EvenWidth(set.name, 2, PREVIEW_INFO_W), nameH = WrappedLines(set.name, 2, nameW, 2, NULL) * 2 * LINE_H + 12;
+        int lines = WrappedLines(set.description, 1, PREVIEW_INFO_W, 6, NULL), valueH = set.value[0] != '\0' ? 24 : 0;
+        if (nameH + valueH + lines * (LINE_H + 4) > TOP_PANEL_H - 16)
+            lines = (TOP_PANEL_H - 16 - nameH - valueH) / (LINE_H + 4);
+        int y = PanelCentre(nameH + valueH + lines * (LINE_H + 4)) + 2;
+        Ui_DrawWrappedScaled(GFX_TOP, PREVIEW_INFO_X, y, nameW, 2 * LINE_H, 2, TITLE, set.name, 2);
+        y += nameH;
+        if (valueH > 0)
+            DrawBadge(GFX_TOP, PREVIEW_INFO_X, y, set.value, BADGE);
+        Ui_DrawWrapped(GFX_TOP, PREVIEW_INFO_X, y + valueH, PREVIEW_INFO_W, LINE_H + 4, SOFT, set.description, lines);
+        return;
+    }
+
+    // The setting's name (and its value at the right), what it does under it; centred.
+    const int x = TOP_PANEL_X + 22, width = TOP_PANEL_W - 44;
+    int y = PanelCentre(48 + WrappedLines(set.description, 1, width, 4, NULL) * (LINE_H + 5)) + 2;
+    Draw_Text(GFX_TOP, x, y, 2, TITLE, set.name, 0);
     int bw = Draw_TextWidth(set.value, 1) + 10;
     if (set.value[0] != '\0')
-        DrawBadge(GFX_TOP, x + width - bw, TOP_PANEL_Y + 28, set.value, set.on ? BADGE : BADGE_OFF);
-    Ui_DrawWrapped(GFX_TOP, x, TOP_PANEL_Y + 66, width, LINE_H + 5, TEXT, set.description, 4);
+        DrawBadge(GFX_TOP, x + width - bw, y + 6, set.value, set.on ? BADGE : BADGE_OFF);
+    Ui_DrawWrapped(GFX_TOP, x, y + 48, width, LINE_H + 5, TEXT, set.description, 4);
 }
 
 static void DrawSettingsBottom(int item)
@@ -1220,6 +1700,7 @@ static const ThemeOverlay OVERLAY_3DS = { OverlayLayout3ds, OverlayDraw3ds };
 static void Reset(void)
 {
     Theme_SetOverlay(&THEME_3DS, &OVERLAY_3DS);
+    Theme_SetSections(&THEME_3DS, &SECTIONS_3DS);
 }
 
 static bool Animate(int selected, int ms)

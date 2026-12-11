@@ -293,6 +293,22 @@ void Theme_Note(const char *format, ...)
 }
 
 // The theme in use's look in games (theme API 8).
+static const Theme         *s_sectionsTheme;
+static const ThemeSections *s_sections;
+
+void Theme_SetSections(const Theme *theme, const ThemeSections *sections)
+{
+    s_sectionsTheme = theme;
+    s_sections = sections;
+}
+
+const ThemeSections *Theme_Sections(void)
+{
+    return s_sectionsTheme == g_theme && s_sections != NULL && s_sections->libraryColumns > 0 &&
+           s_sections->libraryRows > 0 && s_sections->drawLibraryTop != NULL && s_sections->drawStoreTop != NULL &&
+           s_sections->drawLibraryBottom != NULL ? s_sections : NULL;
+}
+
 static const Theme        *s_overlayTheme;
 static const ThemeOverlay *s_overlay;
 

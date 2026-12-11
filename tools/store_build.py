@@ -5,8 +5,9 @@
 "make store" in app/ runs it: items.txt is the repository's achievements/store/items.txt, the out
 dir achievements/store/ (the app downloads new and changed files from there, like games' files)
 and the copy dir sysmodule/dist/achievements/store/ (for the release zip). For each theme item it
-copies <themes dir>/<theme>.theme to <theme>.theme in the out dir and the copy dir, and the list to
-the copy dir, each only if it changed.
+copies <themes dir>/<theme>.theme to <theme>.theme in the out dir and the copy dir, its picture
+<theme>.png (made in the out dir by tools/store_preview.py; optional) to the copy dir, and the list
+to the copy dir, each only if it changed.
 
 items.txt, a line per item ('#' starts a comment):
 
@@ -110,6 +111,25 @@ def theme_file(themes, theme):
     return data
 
 
+def preview_file(out, theme):
+    """The theme's picture in the store (app/source/preview.h): a PREVIEW_W x PREVIEW_H 8-bit RGB or
+    RGBA PNG, not interlaced, up to 256 KB. None if there's none."""
+    path = os.path.join(out, theme + ".png")
+    try:
+        data = open(path, "rb").read()
+    except FileNotFoundError:
+        print("note: %s has no picture (tools/store_preview.py makes one): the store shows its bag" % theme)
+        return None
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        sys.exit("%s isn't a PNG" % path)
+    width, height, depth, kind, _, _, interlace = struct.unpack_from(">IIBBBBB", data, 16)
+    if (width, height) != (400, 240) or depth != 8 or kind not in (2, 6) or interlace != 0:
+        sys.exit("%s must be a 400x240 8-bit RGB PNG, not interlaced (tools/store_preview.py)" % path)
+    if len(data) > 256 * 1024:
+        sys.exit("%s is over 256 KB: the app's updater won't download it" % path)
+    return data
+
+
 def write_if_changed(path, data):
     """Writes data to path unless it already holds exactly that. True if it wrote."""
     try:
@@ -135,6 +155,9 @@ def main():
     for _, _, _, kind, value, _, _, _ in items:
         if kind == "theme":
             files[value + ".theme"] = theme_file(themes, value)
+            picture = preview_file(out, value)
+            if picture is not None:
+                files[value + ".png"] = picture
     for name, data in files.items():
         path = os.path.join(out, name)
         written = write_if_changed(path, data)

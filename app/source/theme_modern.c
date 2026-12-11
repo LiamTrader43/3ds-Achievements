@@ -1,7 +1,9 @@
 // The "modern" theme: dark screens. Top: a row of the games' icons, the selected one largest
-// on the left in a gold frame with a light running around it, over the game's art; the store's
-// bag last. Bottom: the selected game's progress bar and achievements, one box each (trophy,
-// name, description, points; gold trophy, green name = unlocked), or what the store sells.
+// on the left in a gold frame with a light running around it, over the game's art; a tile for
+// every game last (it opens the Library). Bottom: the selected game's progress bar and
+// achievements, one box each (trophy, name, description, points; gold trophy, green name =
+// unlocked), or what the store sells. Home, Library and Store on a pill in the status bar (L/R);
+// the Library is a grid of every game with a search and sort bar.
 #include "theme.h"
 
 #include <stdio.h>
@@ -35,6 +37,10 @@ static const Color COIN_FACE = { 255, 222, 120 };
 #define BG_BOTTOM_RGB   { 24, 24, 31 }  // to this
 static const Color BG_TOP = BG_TOP_RGB;
 static const Color BG_BOTTOM = BG_BOTTOM_RGB;
+static const Color KEY = { 70, 70, 82 };            // an L or R key on the sections' pill, the Y on the search bar
+static const Color FIELD = { 36, 36, 44 };          // the Library's search field and sort button
+static const Color ALL_TILE = { 30, 30, 38 };       // Home's tile for every game
+static const Color ALL_SQUARE = { 150, 150, 165 };
 
 #define MARGIN          8
 
@@ -54,6 +60,8 @@ static const Color BG_BOTTOM = BG_BOTTOM_RGB;
 #define PILL_GAP        6
 #define PILL_Y          (SCREEN_HEIGHT - PILL_H - 4)
 #define STATUS_Y        4                                   // the status bar's pills along the top
+#define STATUS_EDGE     2                                   // ... right up to the screen's sides (room between them)
+#define STATUS_PAD      7                                   // ... a little tighter inside than the hints
 #define TILE_DIM        90              // how much darker (of 256) the tiles that aren't selected are
 #define SHADOW_BLUR     10              // the selected tile's shadow: how far it fades out,
 #define SHADOW_DROP     4               // how much lower than the tile it is,
@@ -183,6 +191,8 @@ static bool AnimateRow(int selected, int milliseconds)
 {
     static int cameraTarget;
     bool moving = false;
+    if (Ui_Sections() && g_section != SECTION_HOME)
+        return false;                   // the row stays as it was until Home shows again
     int  step = milliseconds * 256 / TILE_GROW_MS;
 
     if (step < 1)
@@ -283,33 +293,72 @@ static int    s_battery = -1;       // 0-5, or -1 if it can't be read
 static bool   s_charging;
 static time_t s_clockMinute;        // the minute the clock last showed
 
+// Home Library Store on a pill between the status bar's two, centred in the gap: the one shown
+// gold and underlined, the L and R keys that switch them at the ends.
+#define SECTION_GAP     8
+#define SECTION_PAD     5
+#define SECTION_KEY_W   12
+static void DrawSections(int left, int right)
+{
+    static Pill pill;
+    char key[8];
+    int  textW = 0;
+    for (int i = 0; i < SECTION_COUNT; i++)
+        textW += Draw_TextWidth(Ui_SectionName(i), 1);
+    int w = 2 * (SECTION_PAD + SECTION_KEY_W + SECTION_PAD) + textW + (SECTION_COUNT - 1) * SECTION_GAP;
+    int x = (left + right - w) / 2;
+    snprintf(key, sizeof(key), "tabs %d", g_section);
+    if (PillAgain(&pill, key, x, STATUS_Y, w))
+        return;
+    for (int k = 0; k < 2; k++)
+    {
+        int kx = k == 0 ? x + SECTION_PAD : x + w - SECTION_PAD - SECTION_KEY_W;
+        const char *letter = k == 0 ? "L" : "R";
+        Draw_RoundRect(GFX_TOP, kx, STATUS_Y + 4, SECTION_KEY_W, PILL_H - 8, 3, KEY);
+        Draw_Text(GFX_TOP, kx + (SECTION_KEY_W - Draw_TextWidth(letter, 1)) / 2, STATUS_Y + 5, 1, WHITE, letter, 0);
+    }
+    int tx = x + SECTION_PAD + SECTION_KEY_W + SECTION_PAD;
+    for (int i = 0; i < SECTION_COUNT; i++)
+    {
+        const char *name = Ui_SectionName(i);
+        int tw = Draw_TextWidth(name, 1);
+        Draw_Text(GFX_TOP, tx, STATUS_Y + 3, 1, i == g_section ? ACCENT : GREY, name, 0);
+        if (i == g_section)
+            Draw_RoundRect(GFX_TOP, tx, STATUS_Y + PILL_H - 4, tw, 2, 1, ACCENT);
+        tx += tw + SECTION_GAP;
+    }
+    PillKeep(&pill, key, x, STATUS_Y, w);
+}
+
 static void DrawStatusBar(void)
 {
     static Pill tracker, clock;
     char text[32], key[48];
 
     const char *label = g_trackerRunning ? "Tracker on" : "Tracker off";
-    int w = PILL_PAD + 7 + 6 + Draw_TextWidth(label, 1) + PILL_PAD, x = MARGIN;
+    int w = STATUS_PAD + 7 + 6 + Draw_TextWidth(label, 1) + STATUS_PAD, x = STATUS_EDGE;
     if (!PillAgain(&tracker, label, x, STATUS_Y, w))
     {
-        Draw_RoundRect(GFX_TOP, x + PILL_PAD, STATUS_Y + 7, 7, 7, 3, g_trackerRunning ? GREEN : GREY);
-        Draw_TextShadow(GFX_TOP, x + PILL_PAD + 13, STATUS_Y + 4, 1, WHITE, label, 0);
+        Draw_RoundRect(GFX_TOP, x + STATUS_PAD, STATUS_Y + 7, 7, 7, 3, g_trackerRunning ? GREEN : GREY);
+        Draw_TextShadow(GFX_TOP, x + STATUS_PAD + 13, STATUS_Y + 4, 1, WHITE, label, 0);
         PillKeep(&tracker, label, x, STATUS_Y, w);
     }
+    int trackerEnd = x + w;
 
     // Date and time as the 3DS writes them (its clock is already local time), and the battery:
     // an outline filled in fifths, green while charging.
     time_t now = time(NULL);
-    strftime(text, sizeof(text), "%m/%d (%a) %H:%M", gmtime(&now));
+    // (Without the weekday when the sections need the room.)
+    strftime(text, sizeof(text), Ui_Sections() ? "%m/%d %H:%M" : "%m/%d (%a) %H:%M", gmtime(&now));
     s_clockMinute = now / 60;
     s_battery = Ui_Battery(&s_charging);
     snprintf(key, sizeof(key), "%s %d %d", text, s_battery, s_charging);
     int tw = Draw_TextWidth(text, 1);
-    w = PILL_PAD + tw + 6 + 22 + PILL_PAD, x = TOP_WIDTH - MARGIN - w;
+    w = STATUS_PAD + tw + 5 + 22 + STATUS_PAD, x = TOP_WIDTH - STATUS_EDGE - w;
     if (!PillAgain(&clock, key, x, STATUS_Y, w))
     {
-        Draw_TextShadow(GFX_TOP, x + PILL_PAD, STATUS_Y + 4, 1, WHITE, text, 0);
-        int bx = x + PILL_PAD + tw + 6, by = STATUS_Y + 5;
+        Draw_TextShadow(GFX_TOP, x + STATUS_PAD, STATUS_Y + 4, 1, WHITE, text, 0);
+        int bx = x + STATUS_PAD + tw + 5, by = STATUS_Y + 5;
         Draw_RoundRect(GFX_TOP, bx, by, 20, 11, 2, LIGHT);
         Draw_Rect(GFX_TOP, bx + 20, by + 3, 2, 5, LIGHT);
         Draw_Rect(GFX_TOP, bx + 1, by + 1, 18, 9, PILL);
@@ -317,6 +366,8 @@ static void DrawStatusBar(void)
             Draw_Rect(GFX_TOP, bx + 2, by + 2, 16 * s_battery / 5, 7, s_charging ? GREEN : WHITE);
         PillKeep(&clock, key, x, STATUS_Y, w);
     }
+    if (Ui_Sections())
+        DrawSections(trackerEnd, x);
 }
 
 // The clock moved on a minute, or the battery changed.
@@ -333,11 +384,45 @@ static int TileDepth(int i)
     return DEPTH_SELECTED * s_tileScale[i] / 256;
 }
 
+// The row's games: positions 0..this-1 (Home's most recently played, or every game).
+static int RowGames(void)
+{
+    return Ui_Sections() ? Ui_HomeGames() : g_gameCount;
+}
+
+// Home's last position: every game, in the Library. A dark tile with a grid of squares and
+// "All 50" under it, dimmed by dim, in a gold frame when selected.
+static void DrawAllTile(int x, int y, int size, int dim, bool selected)
+{
+    char text[16];
+    int  radius = TILE_RADIUS(size);
+    if (selected)
+        Draw_RoundRect(GFX_TOP, x - DRAW_FRAME, y - DRAW_FRAME, size + 2 * DRAW_FRAME, size + 2 * DRAW_FRAME,
+                       radius + DRAW_FRAME, ACCENT);
+    Draw_RoundRect(GFX_TOP, x, y, size, size, radius, ALL_TILE);
+    int cell = size * 7 / 60, step = size * 9 / 60, gx = x + (size - (2 * step + cell)) / 2, gy = y + size * 12 / 60;
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            Draw_RoundRect(GFX_TOP, gx + c * step, gy + r * step, cell, cell, cell / 4 > 1 ? cell / 4 : 1, ALL_SQUARE);
+    // The label grows and shrinks with the tile: scale 2 when it's selected (TILE_BIG).
+    snprintf(text, sizeof(text), "All %d", g_gameCount);
+    int zoom = 256 * size / TILE_BIG;
+    Draw_TextZoom(GFX_TOP, x + (size - Draw_TextZoomWidth(text, zoom)) / 2, y + size - 32 * size / TILE_BIG, zoom, LIGHT, text);
+    Draw_Darken(GFX_TOP, x, y, size, size, radius, dim);
+}
+
+static void DrawThemeListTop(int heroLevel);
+static bool ThemeListShown(void);
+
 static void DrawTop(int selected, int heroLevel)
 {
-    (void)heroLevel;
+    if (ThemeListShown())
+    {
+        DrawThemeListTop(heroLevel);    // (the settings' theme list: its picture)
+        return;
+    }
     Draw_Depth(0);
-    BENCH_TIME(BENCH_HINTS, DrawHints(selected < g_gameCount));
+    BENCH_TIME(BENCH_HINTS, DrawHints(selected < RowGames()));
     DrawStatusBar();
 
     if (g_gameCount == 0)
@@ -361,8 +446,8 @@ static void DrawTop(int selected, int heroLevel)
     if (selectedSize > 0)
         BENCH_TIME(BENCH_SHADOW, Draw_Shadow(GFX_TOP, selectedX - 2, selectedY - 2, selectedSize + 4, selectedSize + 4,
                                              TILE_RADIUS(selectedSize) + 2, SHADOW_BLUR, SHADOW_DROP, SHADOW_STRENGTH,
-                                             selected < g_gameCount || Ui_IsStore(selected) ? TileDepth(selected)
-                                                                                            : DRAW_UNCOVERED));
+                                             selected < RowGames() || Ui_IsStore(selected) || Ui_IsAll(selected)
+                                                 ? TileDepth(selected) : DRAW_UNCOVERED));
 
     // The tiles: the others a little darker, so the selected one stands out. Slots past the
     // last game are faint outlines.
@@ -378,12 +463,14 @@ static void DrawTop(int selected, int heroLevel)
         if (x + size + 2 > 0)
         {
             Draw_Depth(TileDepth(i));
-            if (i < g_gameCount || Ui_IsStore(i))
+            if (Ui_IsAll(i))
+                DrawAllTile(x, y, size, TILE_DIM * (256 - s_tileScale[i]) / 256, i == selected);
+            else if (i < RowGames() || Ui_IsStore(i))
             {
                 // Dimmed as it shrinks away from being selected, so the change eases. The
                 // selected one is in a gold frame. The store's tile is last.
                 bool moving = s_tileScale[i] != 0 && s_tileScale[i] != 256;   // growing or shrinking
-                DrawTile(i < g_gameCount ? &g_games[i] : &g_storeTile, x, y, size, TILE_DIM * (256 - s_tileScale[i]) / 256,
+                DrawTile(i < RowGames() ? &g_games[i] : &g_storeTile, x, y, size, TILE_DIM * (256 - s_tileScale[i]) / 256,
                          i == selected ? &ACCENT : NULL, moving);
             }
             else
@@ -407,10 +494,11 @@ static void DrawTop(int selected, int heroLevel)
                                                 TILE_RADIUS(selectedSize) + 2, 2, ACCENT, SHINE));
 
     // The selected game's name under its tile, kept on the screen.
-    if (selected < g_gameCount)
+    if (selected < RowGames() || Ui_IsAll(selected))
     {
         char name[72];
-        Ui_Ellipsize(name, sizeof(name), g_games[selected].title, TOP_WIDTH - TILE_LEFT - MARGIN);
+        Ui_Ellipsize(name, sizeof(name), Ui_IsAll(selected) ? "All games" : g_games[selected].title,
+                     TOP_WIDTH - TILE_LEFT - MARGIN);
         int nameX = selectedX;
         if (nameX + Draw_TextWidth(name, 1) > TOP_WIDTH - MARGIN)
             nameX = TOP_WIDTH - MARGIN - Draw_TextWidth(name, 1);
@@ -636,7 +724,30 @@ static void DrawStats(int game, bool loaded)
 
     Draw_Gradient(GFX_BOTTOM, 0, SCREEN_HEIGHT, BG_TOP, BG_BOTTOM);
     Ui_Totals(&all);
-    if (game < g_gameCount)
+    if (Ui_IsAll(game))
+    {
+        // Every game, added up; A opens the Library.
+        int notStarted = 0;
+        for (int i = 0; i < g_gameCount; i++)
+            notStarted += g_games[i].unlocked == 0;
+        snprintf(text, sizeof(text), "All %d games", g_gameCount);
+        Draw_Text(GFX_BOTTOM, MARGIN, 6, 1, WHITE, text, 0);
+        DrawStat(28, "Achievements", all.unlocked, all.total, WHITE, GREEN);
+        DrawStat(60, "Points", all.earned, all.points, GOLD, GOLD);
+        snprintf(text, sizeof(text), "%d of %d", all.complete, g_gameCount);
+        Draw_Text(GFX_BOTTOM, MARGIN, 94, 1, GREY, "Games complete", 0);
+        Draw_Text(GFX_BOTTOM, BOTTOM_WIDTH - MARGIN - Draw_TextWidth(text, 1), 94, 1, WHITE, text, 0);
+        snprintf(text, sizeof(text), "%d of %d", notStarted, g_gameCount);
+        Draw_Text(GFX_BOTTOM, MARGIN, 116, 1, GREY, "Not started", 0);
+        Draw_Text(GFX_BOTTOM, BOTTOM_WIDTH - MARGIN - Draw_TextWidth(text, 1), 116, 1, WHITE, text, 0);
+        char about[128];
+        snprintf(about, sizeof(about), "Home shows the %d games played most recently. All of them are in the Library, "
+                 "with search, sorting and filters.", HOME_GAMES);
+        Ui_DrawWrapped(GFX_BOTTOM, MARGIN, 148, BOTTOM_WIDTH - 2 * MARGIN, LINE_H + 3, LIGHT, about, 3);
+        DrawPrompts();
+        return;
+    }
+    if (game < RowGames())
     {
         const Game *g = &g_games[game];
         bool complete = g->total > 0 && g->unlocked == g->total;
@@ -975,6 +1086,372 @@ static void DrawSettingsBottom(int item)
     DrawPrompts();
 }
 
+// ---- The Library (theme API 11): the highlighted game on the top screen; on the bottom, a search
+// field and a sort button over a grid of every game (or the sort and filter sheet).
+
+#define LIB_ICON        104             // top screen: the highlighted game's icon
+#define LIB_ICON_X      22
+#define LIB_ICON_Y      64
+#define LIB_TEXT_X      142
+#define LIB_TEXT_W      (TOP_WIDTH - 12 - LIB_TEXT_X)
+#define TOOL_Y          5               // bottom screen: the search field and the sort button
+#define TOOL_H          19
+#define SEARCH_X        6
+#define SEARCH_W        192
+#define SORT_X          204
+#define SORT_W          (BOTTOM_WIDTH - 6 - SORT_X)
+#define GRID_COLS       5               // the games
+#define GRID_ROWS       3
+#define GRID_CELL       60
+#define GRID_X          10
+#define GRID_Y          30
+#define SHEET_LINE_Y    46              // the sort and filter sheet's lines
+#define SHEET_PITCH     30
+#define SHEET_LINE_H    26
+#define SHEET_COL_W     148
+
+// A label at the left and a value at the right of a row of the top screen, and a bar under it.
+static void DrawTopStat(int y, const char *label, const char *value, Color valueColor, int done, int total, Color fill)
+{
+    Draw_TextShadow(GFX_TOP, LIB_TEXT_X, y, 1, LIGHT, label, 0);
+    Draw_TextShadow(GFX_TOP, LIB_TEXT_X + LIB_TEXT_W - Draw_TextWidth(value, 1), y, 1, valueColor, value, 0);
+    if (total < 0)
+        return;
+    Draw_RoundRect(GFX_TOP, LIB_TEXT_X, y + 17, LIB_TEXT_W, 5, 2, DARK);
+    if (total > 0 && done > 0)
+    {
+        int fill_ = LIB_TEXT_W * done / total;
+        Draw_RoundRect(GFX_TOP, LIB_TEXT_X, y + 17, fill_ > 5 ? fill_ : 5, 5, 2, fill);
+    }
+}
+
+static void DrawLibraryTop(int game, int heroLevel)
+{
+    char text[64];
+    if (ThemeListShown())
+    {
+        DrawThemeListTop(heroLevel);
+        return;
+    }
+    Draw_Depth(0);
+    if (heroLevel == 0)
+        Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, BLACK);
+    DrawHints(false);
+    DrawStatusBar();
+    if (game < 0)
+    {
+        Draw_FrameShineOff();
+        const char *line = g_libraryQuery[0] != '\0' ? "No games match your search." : "No games to show.";
+        Draw_TextShadow(GFX_TOP, (TOP_WIDTH - Draw_TextWidth(line, 1)) / 2, 108, 1, WHITE, line, 0);
+        return;
+    }
+    const Game *g = &g_games[game];
+    bool complete = g->total > 0 && g->unlocked == g->total;
+
+    // The icon in a gold frame with the light running around it, as Home's selected tile.
+    Draw_Depth(DEPTH_SELECTED);
+    Draw_Shadow(GFX_TOP, LIB_ICON_X - 2, LIB_ICON_Y - 2, LIB_ICON + 4, LIB_ICON + 4, TILE_RADIUS(LIB_ICON) + 2, SHADOW_BLUR,
+                SHADOW_DROP, SHADOW_STRENGTH, DEPTH_SELECTED);
+    DrawTile(g, LIB_ICON_X, LIB_ICON_Y, LIB_ICON, 0, &ACCENT, false);
+    Draw_FrameShine(GFX_TOP, LIB_ICON_X - 2, LIB_ICON_Y - 2, LIB_ICON + 4, LIB_ICON + 4, TILE_RADIUS(LIB_ICON) + 2, 2, ACCENT,
+                    SHINE);
+    Draw_Depth(0);
+
+    // Its name (two lines at most), achievements, points, when it was last played.
+    int y = Ui_DrawWrappedScaled(GFX_TOP, LIB_TEXT_X, 62, LIB_TEXT_W, 2 * LINE_H, 2, WHITE, g->title, 2) + 6;
+    snprintf(text, sizeof(text), "%d/%d", g->unlocked, g->total);
+    DrawTopStat(y, "Achievements", text, complete ? GREEN : WHITE, g->unlocked, g->total, complete ? GOLD : GREEN);
+    snprintf(text, sizeof(text), "%d/%d", g->earned, g->points);
+    DrawTopStat(y + 28, "Points", text, GOLD, g->earned, g->points, GOLD);
+    Ui_LastPlayed(game, text, sizeof(text));
+    DrawTopStat(y + 56, "Last played", text, WHITE, 0, -1, WHITE);
+}
+
+// A magnifying glass with its top left at x, y.
+static void DrawMagnifier(int x, int y, Color color)
+{
+    Draw_RoundRing(GFX_BOTTOM, x, y, 9, 9, 4, 2, color, 16);
+    for (int k = 0; k < 3; k++)
+        Draw_Rect(GFX_BOTTOM, x + 7 + k, y + 7 + k, 2, 2, color);
+}
+
+// The search field (what was searched for, or how many games there are to search) and the sort
+// button (how they're sorted, and any filter).
+static void DrawToolbar(void)
+{
+    char text[64];
+    Draw_RoundRect(GFX_BOTTOM, SEARCH_X, TOOL_Y, SEARCH_W, TOOL_H, TOOL_H / 2, FIELD);
+    DrawMagnifier(SEARCH_X + 8, TOOL_Y + 5, g_libraryQuery[0] != '\0' ? LIGHT : GREY);
+    int right = SEARCH_X + SEARCH_W - 6;
+    if (g_libraryQuery[0] != '\0')
+    {
+        // An x that clears it (B), and how many games it found.
+        int cx = right - 12;
+        Draw_RoundRect(GFX_BOTTOM, cx, TOOL_Y + 3, 13, 13, 6, (Color){ 80, 80, 92 });
+        for (int k = 0; k < 5; k++)
+        {
+            Draw_Rect(GFX_BOTTOM, cx + 4 + k, TOOL_Y + 7 + k, 1, 1, WHITE);
+            Draw_Rect(GFX_BOTTOM, cx + 8 - k, TOOL_Y + 7 + k, 1, 1, WHITE);
+        }
+        snprintf(text, sizeof(text), "%d of %d", g_libraryCount, g_gameCount);
+        int countX = cx - 6 - Draw_TextWidth(text, 1);
+        Draw_Text(GFX_BOTTOM, countX, TOOL_Y + 2, 1, GREY, text, 0);
+        char query[48];
+        Ui_Ellipsize(query, sizeof(query), g_libraryQuery, countX - 6 - (SEARCH_X + 24));
+        Draw_Text(GFX_BOTTOM, SEARCH_X + 24, TOOL_Y + 2, 1, WHITE, query, 0);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Search %d game%s", g_gameCount, g_gameCount == 1 ? "" : "s");
+        Draw_Text(GFX_BOTTOM, SEARCH_X + 24, TOOL_Y + 2, 1, GREY, text, 0);
+        Draw_RoundRect(GFX_BOTTOM, right - 14, TOOL_Y + 3, 14, 13, 3, KEY);
+        Draw_Text(GFX_BOTTOM, right - 14 + 3, TOOL_Y + 4, 1, WHITE, "Y", 0);      // (its ink centred in the key)
+    }
+
+    static const char *const SHORT[SORT_COUNT] = { "Recent", "Name", "Most done", "Least done", "Points" };
+    Draw_RoundRect(GFX_BOTTOM, SORT_X, TOOL_Y, SORT_W, TOOL_H, TOOL_H / 2, FIELD);
+    for (int k = 0; k < 3; k++)
+        Draw_RoundRect(GFX_BOTTOM, SORT_X + 9, TOOL_Y + 5 + 4 * k, 10 - 3 * k, 2, 1, LIGHT);
+    if (g_libraryShow != SHOW_ALL)
+        snprintf(text, sizeof(text), "%s \xB7 %s", SHORT[g_librarySort], Ui_ShowName(g_libraryShow));
+    else
+        snprintf(text, sizeof(text), "%s", SHORT[g_librarySort]);
+    char label[64];
+    Ui_Ellipsize(label, sizeof(label), text, SORT_W - 32);
+    Draw_Text(GFX_BOTTOM, SORT_X + 25, TOOL_Y + 2, 1, LIGHT, label, 0);
+}
+
+// One game in the grid: its icon (or its title in a grey box), a bar under it (gold when every
+// achievement is unlocked, with a gold dot at its corner), a gold frame when it's highlighted.
+static void DrawGridGame(const Game *g, int x, int y, bool highlighted)
+{
+    const int size = ICON_SIZE, radius = TILE_RADIUS(size);
+    bool complete = g->total > 0 && g->unlocked == g->total;
+    if (g->hasIcon)
+        Draw_IconScaled(GFX_BOTTOM, x, y, size, radius, g->icon, 0, highlighted ? &ACCENT : NULL, 0);
+    else
+    {
+        if (highlighted)
+            Draw_RoundRect(GFX_BOTTOM, x - DRAW_FRAME, y - DRAW_FRAME, size + 2 * DRAW_FRAME, size + 2 * DRAW_FRAME,
+                           radius + DRAW_FRAME, ACCENT);
+        // No icon (a game card that isn't in): its initials, large.
+        char initials[3] = { 0 };
+        int  n = 0;
+        for (const char *c = g->title; *c != '\0' && n < 2; c++)
+        {
+            bool start = c == g->title || c[-1] == ' ' || c[-1] == ':' || c[-1] == '-';
+            if (start && ((*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || (unsigned char)*c >= 0xC0))
+                initials[n++] = *c >= 'a' && *c <= 'z' ? (char)(*c - 32) : *c;
+        }
+        Draw_RoundRect(GFX_BOTTOM, x, y, size, size, radius, DARK);
+        Draw_Text(GFX_BOTTOM, x + (size - Draw_TextWidth(initials, 2)) / 2, y + (size - 2 * LINE_H) / 2, 2, LIGHT, initials, 0);
+    }
+    DrawProgressBar(GFX_BOTTOM, x, y + size + 4, size, 4, g->unlocked, g->total);
+    if (complete)
+    {
+        Draw_RoundRect(GFX_BOTTOM, x + size - 9, y - 4, 13, 13, 6, BG_TOP);
+        Draw_RoundRect(GFX_BOTTOM, x + size - 7, y - 2, 9, 9, 4, GOLD);
+    }
+}
+
+// The sort and filter sheet: Sort by in one column, Show in the other, the chosen line of each
+// with a filled circle, the highlighted line outlined.
+static void DrawSortSheet(void)
+{
+    char text[32];
+    Draw_Text(GFX_BOTTOM, MARGIN, 6, 1, WHITE, "Sort and filter", 0);
+    snprintf(text, sizeof(text), "%d game%s", g_libraryCount, g_libraryCount == 1 ? "" : "s");
+    Draw_Text(GFX_BOTTOM, BOTTOM_WIDTH - MARGIN - Draw_TextWidth(text, 1), 6, 1, GREY, text, 0);
+    for (int column = 0; column < 2; column++)
+    {
+        int x = MARGIN + column * (SHEET_COL_W + MARGIN), lines = column == 0 ? SORT_COUNT : SHOW_COUNT;
+        Draw_Text(GFX_BOTTOM, x + 4, 28, 1, GREY, column == 0 ? "Sort by" : "Show", 0);
+        for (int k = 0; k < lines; k++)
+        {
+            int  y = SHEET_LINE_Y + k * SHEET_PITCH, line = column == 0 ? k : SORT_COUNT + k;
+            bool chosen = column == 0 ? k == g_librarySort : k == g_libraryShow;
+            if (line == g_sortCursor)
+                Draw_RoundRing(GFX_BOTTOM, x, y, SHEET_COL_W, SHEET_LINE_H, 7, 2, WHITE, 16);
+            Draw_RoundRing(GFX_BOTTOM, x + 8, y + 7, 12, 12, 6, 2, chosen ? ACCENT : GREY, 16);
+            if (chosen)
+                Draw_RoundRect(GFX_BOTTOM, x + 11, y + 10, 6, 6, 3, ACCENT);
+            Draw_Text(GFX_BOTTOM, x + 26, y + 6, 1, chosen ? WHITE : LIGHT, column == 0 ? Ui_SortName(k) : Ui_ShowName(k), 0);
+        }
+    }
+}
+
+static void DrawLibraryBottom(void)
+{
+    Draw_Gradient(GFX_BOTTOM, 0, SCREEN_HEIGHT, BG_TOP, BG_BOTTOM);
+    if (g_sortOpen)
+    {
+        DrawSortSheet();
+        DrawPrompts();
+        return;
+    }
+    DrawToolbar();
+    if (g_libraryCount == 0)
+    {
+        const char *line = "No games match.";
+        const char *hint = g_libraryQuery[0] != '\0' ? "B clears the search." : "SELECT changes what's shown.";
+        Draw_Text(GFX_BOTTOM, (BOTTOM_WIDTH - Draw_TextWidth(line, 1)) / 2, 100, 1, WHITE, line, 0);
+        Draw_Text(GFX_BOTTOM, (BOTTOM_WIDTH - Draw_TextWidth(hint, 1)) / 2, 118, 1, GREY, hint, 0);
+    }
+    for (int k = 0; k < GRID_COLS * GRID_ROWS; k++)
+    {
+        int i = g_libraryTop * GRID_COLS + k;
+        if (i >= g_libraryCount)
+            break;
+        int x = GRID_X + (k % GRID_COLS) * GRID_CELL + (GRID_CELL - ICON_SIZE) / 2;
+        int y = GRID_Y + (k / GRID_COLS) * GRID_CELL + 2;
+        DrawGridGame(&g_games[g_library[i]], x, y, i == g_librarySelected);
+    }
+    int rows = (g_libraryCount + GRID_COLS - 1) / GRID_COLS;
+    DrawScrollbar(GFX_BOTTOM, 3, GRID_Y, GRID_ROWS * GRID_CELL, GRID_ROWS, g_libraryTop, rows);
+    DrawPrompts();
+}
+
+static int LibraryAt(int x, int y)
+{
+    if (g_sortOpen)
+    {
+        for (int column = 0; column < 2; column++)
+        {
+            int left = MARGIN + column * (SHEET_COL_W + MARGIN), lines = column == 0 ? SORT_COUNT : SHOW_COUNT;
+            for (int k = 0; k < lines; k++)
+            {
+                int top = SHEET_LINE_Y + k * SHEET_PITCH;
+                if (x >= left && x < left + SHEET_COL_W && y >= top && y < top + SHEET_LINE_H)
+                    return column == 0 ? k : SORT_COUNT + k;
+            }
+        }
+        return LIBRARY_TAP_NONE;
+    }
+    if (y >= TOOL_Y && y < TOOL_Y + TOOL_H)
+        return x < SORT_X ? LIBRARY_TAP_SEARCH : LIBRARY_TAP_SORT;
+    if (x >= GRID_X && x < GRID_X + GRID_COLS * GRID_CELL && y >= GRID_Y && y < GRID_Y + GRID_ROWS * GRID_CELL)
+    {
+        int i = (g_libraryTop + (y - GRID_Y) / GRID_CELL) * GRID_COLS + (x - GRID_X) / GRID_CELL;
+        return i < g_libraryCount ? i : LIBRARY_TAP_NONE;
+    }
+    return LIBRARY_TAP_NONE;
+}
+
+// The Store's top screen: the item highlighted in its list (its icon, name, price, what it is), or
+// the store itself until its items are shown.
+// A theme's picture (preview.h) at the left of the top screen, in a gold frame, and where the text
+// beside it goes. Store item i's (store) or the theme list's line i; false if there's none.
+#define PREVIEW_SHOWN_W 200
+#define PREVIEW_SHOWN_H 120
+#define PREVIEW_X       16
+#define PREVIEW_Y       (STATUS_Y + PILL_H + (PILL_Y - STATUS_Y - PILL_H - PREVIEW_SHOWN_H) / 2)
+#define PREVIEW_TEXT_X  (PREVIEW_X + PREVIEW_SHOWN_W + 14)
+#define PREVIEW_TEXT_W  (TOP_WIDTH - 12 - PREVIEW_TEXT_X)
+static bool DrawPreview(bool store, int i)
+{
+    Draw_Depth(DEPTH_SELECTED);
+    bool shown = store ? Ui_DrawStorePreview(GFX_TOP, i, PREVIEW_X, PREVIEW_Y, PREVIEW_SHOWN_W, PREVIEW_SHOWN_H)
+                       : Ui_DrawThemePreview(GFX_TOP, i, PREVIEW_X, PREVIEW_Y, PREVIEW_SHOWN_W, PREVIEW_SHOWN_H);
+    if (shown)
+        Draw_RoundRing(GFX_TOP, PREVIEW_X - 3, PREVIEW_Y - 3, PREVIEW_SHOWN_W + 6, PREVIEW_SHOWN_H + 6, 6, 2, ACCENT, 16);
+    Draw_Depth(0);
+    return shown;
+}
+
+// The settings' theme list over the usual top screen: the highlighted theme's picture, its name,
+// whether it's in use and what it is.
+static bool ThemeListShown(void)
+{
+    return g_settingsOpen && g_menu == MENU_THEMES;
+}
+
+static void DrawThemeListTop(int heroLevel)
+{
+    UiSetting set;
+    Ui_Setting(g_settingsItem, &set);
+    Draw_Depth(0);
+    Draw_FrameShineOff();
+    if (heroLevel == 0)
+        Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, BLACK);
+    DrawHints(false);
+    DrawStatusBar();
+    bool picture = DrawPreview(false, g_settingsItem);
+    int  x = picture ? PREVIEW_TEXT_X : MARGIN + 8, w = picture ? PREVIEW_TEXT_W : TOP_WIDTH - 2 * (MARGIN + 8);
+    int  y = Ui_DrawWrappedScaled(GFX_TOP, x, picture ? PREVIEW_Y : 62, w, 2 * LINE_H, 2, WHITE, set.name, 2) + 6;
+    if (set.value[0] != '\0')
+    {
+        Draw_TextShadow(GFX_TOP, x, y, 1, GREEN, set.value, 0);
+        y += 20;
+    }
+    int lines = (PILL_Y - 4 - (y + 4)) / (LINE_H + 3);     // (above the hints)
+    Ui_DrawWrapped(GFX_TOP, x, y + 4, w, LINE_H + 3, LIGHT, set.description, lines < 5 ? lines : 5);
+}
+
+static void DrawStoreTop(int heroLevel)
+{
+    char text[64];
+    if (ThemeListShown())
+    {
+        DrawThemeListTop(heroLevel);
+        return;
+    }
+    Draw_Depth(0);
+    Draw_FrameShineOff();
+    if (heroLevel == 0)
+        Draw_Rect(GFX_TOP, 0, 0, TOP_WIDTH, SCREEN_HEIGHT, BLACK);
+    DrawHints(false);
+    DrawStatusBar();
+
+    // The item's picture with the text beside it, else its icon.
+    const StoreItem *item = g_count > 0 ? Store_Item(g_selected) : NULL;
+    bool picture = item != NULL && DrawPreview(true, g_selected);
+    int  textX = picture ? PREVIEW_TEXT_X : LIB_TEXT_X, textW = picture ? PREVIEW_TEXT_W : LIB_TEXT_W;
+    if (!picture)
+    {
+        Draw_Depth(DEPTH_SELECTED);
+        Draw_IconScaled(GFX_TOP, LIB_ICON_X, LIB_ICON_Y, LIB_ICON, LIB_ICON / 5, item != NULL ? Ui_StoreIcon(g_selected) : g_storeTile.icon,
+                        0, NULL, 0);
+        Draw_Depth(0);
+    }
+    int y = Ui_DrawWrappedScaled(GFX_TOP, textX, picture ? PREVIEW_Y : 62, textW, 2 * LINE_H, 2, WHITE,
+                                 item != NULL ? item->name : "Store", 2) + 6;
+    if (item == NULL)
+    {
+        if (g_coins >= 0)
+        {
+            DrawCoin(GFX_TOP, textX, y + 1, true);
+            snprintf(text, sizeof(text), "%d Play Coins", g_coins);
+            Draw_TextShadow(GFX_TOP, textX + COIN_SIZE + COIN_GAP, y, 1, GOLD, text, 0);
+        }
+        return;
+    }
+    const char *needs = Store_Needs(g_selected);
+    if (Store_Owned(g_selected))
+        Draw_TextShadow(GFX_TOP, textX, y, 1, GREEN, "Owned", 0);
+    else if (needs != NULL)
+        Draw_TextShadow(GFX_TOP, textX, y, 1, HINT, needs, textW);
+    else if (item->price == 0)
+        Draw_TextShadow(GFX_TOP, textX, y, 1, GOLD, "Free", 0);
+    else
+    {
+        DrawCoin(GFX_TOP, textX, y + 1, g_coins >= item->price);
+        snprintf(text, sizeof(text), "%d Play Coins", item->price);
+        Draw_TextShadow(GFX_TOP, textX + COIN_SIZE + COIN_GAP, y, 1, g_coins >= item->price ? GOLD : GREY, text, 0);
+    }
+    int lines = (PILL_Y - 4 - (y + 24)) / (LINE_H + 3);    // (above the hints)
+    Ui_DrawWrapped(GFX_TOP, textX, y + 24, textW, LINE_H + 3, LIGHT, item->description, lines < 5 ? lines : 5);
+}
+
+static const ThemeSections SECTIONS_MODERN =
+{
+    .libraryColumns = GRID_COLS,
+    .libraryRows = GRID_ROWS,
+    .drawLibraryTop = DrawLibraryTop,
+    .drawStoreTop = DrawStoreTop,
+    .drawLibraryBottom = DrawLibraryBottom,
+    .libraryAt = LibraryAt,
+};
+
 static void DrawLoading(void)
 {
     Draw_Text(GFX_TOP, MARGIN, MARGIN, 1, WHITE, "Loading...", 0);
@@ -1098,6 +1575,7 @@ static const ThemeOverlay OVERLAY_MODERN = { OverlayLayoutModern, OverlayDrawMod
 static void TellOverlay(void)
 {
     Theme_SetOverlay(&THEME_MODERN, &OVERLAY_MODERN);
+    Theme_SetSections(&THEME_MODERN, &SECTIONS_MODERN);
 }
 
 const Theme THEME_MODERN =

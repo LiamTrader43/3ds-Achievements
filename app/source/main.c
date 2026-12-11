@@ -7,8 +7,10 @@
 // Top screen: the games (Left/Right), then the store. Bottom screen: the highlighted game's
 // stats; A opens it: its achievements (Up/Down, A shows one in full, B goes back). The store
 // (store.c) works the same way: what's for sale, A buys with Play Coins (rewards.c gives them
-// for achievement points when the app opens). How they look is up to the theme (theme.h);
-// this file does the rest.
+// for achievement points when the app opens). A theme that shows sections (theme.h
+// Theme_SetSections) has three instead, switched with L and R while no game is open: Home (the
+// most recently played games, then every game), the Library (every game: searched, sorted and
+// filtered) and the Store. How they look is up to the theme (theme.h); this file does the rest.
 #include <3ds.h>
 
 #include <stdio.h>
@@ -18,10 +20,12 @@
 #include "achievements.h"
 #include "autostart.h"
 #include "bench.h"
+#include "chars.h"
 #include "draw.h"
 #include "games.h"
 #include "hotkey.h"
 #include "overlay_make.h"
+#include "preview.h"
 #include "share.h"
 #include "sound.h"
 #include "theme.h"
@@ -34,10 +38,12 @@
 #define HERO_FADE_MS    350
 #define HERO_OUT_MS     130             // a game's background fading out as you leave it
 #define BOTTOM_FADE_MS  150             // the bottom screen fading in (a list loading, the full view)
+#define TAB_FADE_MS     200             // both screens cross-fading when L or R changes the section
 #define TAP_SLOP        6               // a touch moving less is a tap
 #define RESTART_MS      2500            // "Updated" shows this long, then the app restarts
 
 static bool         s_gamesWaiting;         // game files to offer once the app update's popup closes
+static int          s_homePosition;         // where Home was left for another section
 static bool         s_coinsWaiting;         // the Play Coins earned, once the popup showing closes
 static Result       s_autostartOff;         // why "Start with the console" was turned off, to tell once the popup showing closes
 static Result       s_coinsResult;          // of reading them, if they couldn't be (g_coins -1)
@@ -92,14 +98,15 @@ static void ShareSounds(void)
 
 // A game's achievements, trophies and background, read on a thread of their own so the
 // screens keep moving meanwhile (reading and parsing them takes a while on an Old 3DS).
-// Nothing else may use achievements.c while it runs. The background goes straight into
-// g_hero and g_heroDim, which aren't shown until the game is loaded.
+// Nothing else may use achievements.c while it runs. The background is read first, straight
+// into g_hero and g_heroDim (not shown meanwhile), and can show as soon as s_heroLoaded says
+// so, while the rest still loads; keepHero: g_hero already holds it, so it isn't read again.
 #define LOADER_STACK    0x10000
 typedef struct
 {
     int         game;
     bool        loaded;                     // its definitions were read
-    bool        hasIcons, heroReady;
+    bool        hasIcons, heroReady, keepHero;
     u16         unlocked[ICON_SIZE * ICON_SIZE], locked[ICON_SIZE * ICON_SIZE];
     GameIcons   icons;                      // each achievement's own picture, if any (until shown)
     int         count;
@@ -117,7 +124,7 @@ typedef struct
 } Loaded;
 static Loaded        s_loaded;
 static Thread        s_loader;
-static volatile bool s_loaderDone;
+static volatile bool s_loaderDone, s_heroLoaded;
 
 // The loaded game's most recently unlocked achievements, newest first, as indices into its
 // list: each unlock is appended to progress.txt, so its last lines are the latest.
@@ -170,6 +177,14 @@ static void LoadThread(void *arg)
     Loaded *l = &s_loaded;
     u64 titleId = g_games[l->game].titleId;
 
+    if (!l->keepHero)
+    {
+        l->heroReady = Games_LoadHero(titleId, g_hero);
+        if (l->heroReady)
+            Draw_DimHero(g_hero, g_heroDim);
+    }
+    __atomic_store_n(&s_heroLoaded, true, __ATOMIC_RELEASE);
+
     l->hasIcons = Games_LoadTrophies(titleId, l->unlocked, l->locked);
     l->count = l->recentCount = 0;
     l->loaded = Achievements_Load(titleId);
@@ -199,20 +214,19 @@ static void LoadThread(void *arg)
         if (Achievements_Ids(ids, MAX_ACHIEVEMENTS) == l->count)
             Games_LoadIcons(Achievements_GameId(), ids, l->count, &l->icons);
     }
-    l->heroReady = Games_LoadHero(titleId, g_hero);
-    if (l->heroReady)
-        Draw_DimHero(g_hero, g_heroDim);
     __atomic_store_n(&s_loaderDone, true, __ATOMIC_RELEASE);
 }
 
-// Starts loading game i (reads the progress file again, so it's current). Below the main
-// thread's priority: it runs while the main thread waits for the screen.
-static void StartLoading(int i)
+// Starts loading game i (reads the progress file again, so it's current); keepHero: its
+// background is already in g_hero. Below the main thread's priority: it runs while the main
+// thread waits for the screen.
+static void StartLoading(int i, bool keepHero)
 {
     s32 priority = 0x30;
     Games_FreeIcons(&s_loaded.icons);           // from a load that wasn't shown
     s_loaded.game = i;
-    s_loaderDone = false;
+    s_loaded.keepHero = keepHero;
+    s_loaderDone = s_heroLoaded = false;
     svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
     s_loader = threadCreate(LoadThread, NULL, LOADER_STACK, priority + 1, -2, false);
     if (s_loader == NULL)
@@ -300,6 +314,22 @@ typedef struct
     bool details, loaded, picking;
 } BottomView;
 
+// The game at position (an index in g_games), or -1 (an empty position, every game, the store). In
+// Home and without sections a position in the row is its game's index (g_games is sorted most
+// recently played first); in the Library the position is the highlighted game's index.
+static int GameAt(int position)
+{
+    int last = !Ui_Sections() || g_section == SECTION_LIBRARY ? g_gameCount
+             : g_section == SECTION_HOME ? Ui_HomeGames() : 0;
+    return position >= 0 && position < last ? position : -1;
+}
+
+// The Library's grid is showing (no game open).
+static bool InLibrary(void)
+{
+    return Ui_Sections() && g_section == SECTION_LIBRARY && g_picking;
+}
+
 // The tabs the bottom screen shows (g_tabs) for what's on it: the settings, the share screen,
 // position game (an empty one has none), its stats while one is being chosen, its achievements,
 // one in full, or what the store sells.
@@ -309,6 +339,9 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
     static const UiTab SHARE = { KEY_Y, "Y", "Share" }, SAVE = { KEY_A, "A", "Save to SD" };
     static const UiTab CHANGE = { KEY_A, "A", "Change" }, BUY = { KEY_A, "A", "Buy" }, USE = { KEY_A, "A", "Use" };
     static const UiTab GET = { KEY_A, "A", "Get" };
+    static const UiTab SORT = { KEY_SELECT, "SELECT", "Sort" }, CLEAR = { KEY_B, "B", "Clear" };
+    static const UiTab DONE = { KEY_B, "B", "Done" }, CHOOSE = { KEY_A, "A", "Choose" };
+    static const UiTab LIBRARY = { KEY_A, "A", "Library" };
 
     memset(g_tabs, 0, sizeof(g_tabs));
     if (settings)
@@ -325,7 +358,20 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
         if (v.state != SHARE_OPENING && v.state != SHARE_NO_MEMORY)
             g_tabs[TAB_RIGHT] = SAVE;
     }
-    else if (game >= g_gameCount && !Ui_IsStore(game))
+    else if (InLibrary() && g_sortOpen)
+    {
+        g_tabs[TAB_LEFT] = DONE;
+        g_tabs[TAB_RIGHT] = CHOOSE;
+    }
+    else if (InLibrary())
+    {
+        g_tabs[TAB_LEFT] = g_libraryQuery[0] != '\0' ? CLEAR : SORT;
+        if (g_libraryCount > 0)
+            g_tabs[TAB_RIGHT] = OPEN;
+    }
+    else if (Ui_IsAll(game) && g_picking)
+        g_tabs[TAB_RIGHT] = LIBRARY;
+    else if (GameAt(game) < 0 && !Ui_IsStore(game))
         return;
     else if (g_picking)
         g_tabs[TAB_RIGHT] = OPEN;
@@ -333,7 +379,7 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
         g_tabs[TAB_LEFT] = BACK;
     else if (Ui_IsStore(game))
     {
-        if (g_theme->gameList)
+        if (g_theme->gameList && !Ui_Sections())   // (the Store section: B goes nowhere)
             g_tabs[TAB_LEFT] = BACK;
         StoreLock lock;
         const StoreItem *item = Store_Item(g_selected);
@@ -366,12 +412,19 @@ static int TabAt(int x, int y)
 // both first).
 static void DrawTopScreen(int game, int heroLevel)
 {
+    const ThemeSections *sections = Theme_Sections();
+    int section = sections != NULL ? g_section : SECTION_HOME;
     if (g_theme->drawTopBackground != NULL)
-        g_theme->drawTopBackground(heroLevel);
+        g_theme->drawTopBackground(heroLevel);     // (every section's: the game's or the store's background)
     for (int eye = 0; eye < Draw_Eyes(); eye++)
     {
         Draw_Eye(eye);
-        g_theme->drawTop(game, heroLevel);
+        if (section == SECTION_LIBRARY)
+            sections->drawLibraryTop(GameAt(game), heroLevel);
+        else if (section == SECTION_STORE)
+            sections->drawStoreTop(heroLevel);
+        else
+            g_theme->drawTop(game, heroLevel);
         if (g_popup != POPUP_NONE)
             g_theme->drawPopup(false);
     }
@@ -656,6 +709,42 @@ static int Clamp(int value, int low, int high)
     return value < low ? low : value > high ? high : value;
 }
 
+// The Library's rows shown follow its highlighted game.
+static void KeepLibraryShown(void)
+{
+    const ThemeSections *s = Theme_Sections();
+    if (s == NULL)
+        return;
+    int row = g_librarySelected / s->libraryColumns;
+    int rows = (g_libraryCount + s->libraryColumns - 1) / s->libraryColumns;
+    if (row < g_libraryTop)
+        g_libraryTop = row;
+    if (row >= g_libraryTop + s->libraryRows)
+        g_libraryTop = row - s->libraryRows + 1;
+    g_libraryTop = Clamp(g_libraryTop, 0, rows > s->libraryRows ? rows - s->libraryRows : 0);
+}
+
+// Y in the Library: the 3DS's keyboard, for what to search for. True if the search changed.
+static bool SearchLibrary(void)
+{
+    SwkbdState keyboard;
+    char       current[sizeof(g_libraryQuery) * 3 + 1], text[sizeof(g_libraryQuery) * 3 + 1];
+    char       before[sizeof(g_libraryQuery)];
+
+    swkbdInit(&keyboard, SWKBD_TYPE_NORMAL, 2, (int)sizeof(g_libraryQuery) - 1);
+    swkbdSetHintText(&keyboard, "Search your games");
+    Chars_ToUtf8(current, sizeof(current), g_libraryQuery);
+    swkbdSetInitialText(&keyboard, current);
+    swkbdSetButton(&keyboard, SWKBD_BUTTON_LEFT, "Cancel", false);
+    swkbdSetButton(&keyboard, SWKBD_BUTTON_RIGHT, "Search", true);
+    swkbdSetValidation(&keyboard, SWKBD_ANYTHING, 0, 0);
+    if (swkbdInputText(&keyboard, text, sizeof(text)) != SWKBD_BUTTON_RIGHT)
+        return false;
+    memcpy(before, g_libraryQuery, sizeof(before));
+    Library_SetQuery(text);
+    return strcmp(before, g_libraryQuery) != 0;
+}
+
 int main(int argc, char **argv)
 {
     Draw_Init();
@@ -677,11 +766,15 @@ int main(int argc, char **argv)
     (void)argv;
     (void)themeLoaded;
     g_gameCount = Games_Scan(g_games, MAX_GAMES);
+    Library_SortGames();                            // most recently played first
+    Library_Update();
     Store_SetGames(g_games, g_gameCount);          // (for what finishing them unlocks)
 #else
     bool wanted = !Tracker_TurnedOff();
     Result startResult = wanted ? Tracker_Start() : 0;
     g_gameCount = Games_Scan(g_games, MAX_GAMES);
+    Library_SortGames();                            // most recently played first
+    Library_Update();
     Store_SetGames(g_games, g_gameCount);          // (for what finishing them unlocks)
     g_trackerRunning = Tracker_Running();
     g_patchedAllowed = Tracker_PatchedAllowed();
@@ -734,11 +827,14 @@ int main(int argc, char **argv)
     bool    touchMoved = false;     // and it has moved: a drag, not a tap
     bool    details = false;        // the selected achievement is shown in full
     int     bottomFade = 256;       // the bottom screen fading in (0-256): a list loading, the full view
+    int     tabFade = 256;          // both screens cross-fading (0-256) from how they were when L or R changed the section
     int     redraw = 2;             // both screens: the frames left to redraw (both buffers of each)
     int     redrawTop = 0;          // like redraw, for the top screen alone (the row, the background, 3D, hints)
     int     redrawBottom = 0;       // and for the bottom screen alone (the list)
     u64     repeatAt = 0;
     int     heroFor = -1;           // the game g_hero was last loaded for
+    u64     heroTitle = 0;          // the game whose background g_hero holds (0: none, or the store's)
+    bool    heroOk = false;         // ... and whether it has one
     bool    loading = false;        // a game is being loaded (s_loaded.game)
     bool    fadeHeld = false;       // the bottom screen's fade starts on this frame: it doesn't move on yet
     u64     heroAt = 0;             // when to load the selected game's background
@@ -859,7 +955,12 @@ int main(int argc, char **argv)
                 // Whatever arrived shows up right away: games, and what the store sells (a bought
                 // theme that was updated is put in place; a new one is in the settings).
                 g_gameCount = Games_Scan(g_games, MAX_GAMES);
+                Library_SortGames();
+                Library_Update();
                 Store_SetGames(g_games, g_gameCount);
+                Preview_Forget();           // (the store's pictures may be new)
+                Games_ForgetHeroes();       // (and the games' backgrounds)
+                heroTitle = 0;
                 Store_Load();
                 Store_Restore();
                 Theme_Rescan();
@@ -873,6 +974,9 @@ int main(int argc, char **argv)
                 g_selected = 0;
                 details = false;
                 g_picking = g_theme->gameList;
+                g_section = SECTION_HOME;
+                s_homePosition = 0;
+                g_sortOpen = false;
                 redraw = 2;
             }
             else if (down & KEY_B)
@@ -1033,7 +1137,23 @@ int main(int argc, char **argv)
                 g_theme->reset();
                 OverlayMake_Update();       // the tracker's banner and list in this theme's look
                 g_theme->reset();
-                if (game >= g_gameCount)
+                if (Ui_Sections() || g_section != SECTION_HOME)
+                {
+                    // The sections, and the positions in them, differ between themes: Home's first game.
+                    g_section = SECTION_HOME;
+                    s_homePosition = 0;
+                    g_sortOpen = false;
+                    g_picking = g_theme->gameList;
+                    details = false;
+                    game = 0;
+                    heroFor = -1;
+                    heroAt = osGetTime() + HERO_DELAY_MS;
+                    g_count = 0;
+                    g_recentCount = 0;
+                    g_selected = 0;
+                    scroll = 0;
+                }
+                else if (game >= g_gameCount)
                 {
                     // Past the games the positions differ between themes (empty ones, the store).
                     game = Clamp(game, 0, Ui_RowPositions() - 1);
@@ -1092,7 +1212,7 @@ int main(int argc, char **argv)
             }
 
             // Share: only once the selected game's achievements have loaded.
-            if ((down & KEY_Y) && game < g_gameCount && heroFor == game)
+            if ((down & KEY_Y) && GameAt(game) >= 0 && heroFor == game && !InLibrary())
             {
                 Sound_Play(SOUND_SELECT);       // now: the image takes a moment to make
                 s_shareStatus[0] = '\0';
@@ -1104,7 +1224,186 @@ int main(int argc, char **argv)
                 redraw = 2;
             }
 
-            if (g_gameCount > 0 && g_picking)
+            // Selects position next: its achievements (or the store's items) load once the selection settles.
+#define SELECT_POSITION(next) do { game = (next); g_count = 0; g_recentCount = 0; heroFor = -1; \
+                                   heroAt = osGetTime() + HERO_DELAY_MS; scroll = 0; g_selected = 0; redraw = 2; } while (0)
+
+            // The sections: L and R go between Home, the Library and the Store while no game is open.
+            if (Ui_Sections() && g_gameCount > 0 && (g_picking || g_section == SECTION_STORE) && !details && !g_sortOpen &&
+                (down & (KEY_L | KEY_R)))
+            {
+                int section = g_section + ((down & KEY_R) ? 1 : -1);
+                if (section >= 0 && section < SECTION_COUNT)
+                {
+                    if (g_section == SECTION_HOME)
+                        s_homePosition = game;
+                    g_section = section;
+                    g_picking = section != SECTION_STORE;   // the Store shows its items at once
+                    touchActive = false;
+                    // Both screens cross-fade from how they are now (else the Store's list fades in).
+                    tabFade = Draw_Snapshot() ? 0 : 256;
+                    bottomFade = section == SECTION_STORE && tabFade == 256 ? 0 : 256;
+                    SELECT_POSITION(section == SECTION_HOME ? Clamp(s_homePosition, 0, Ui_RowPositions() - 1)
+                                    : section == SECTION_STORE ? Ui_StorePosition()
+                                    : g_libraryCount > 0 ? g_library[g_librarySelected] : -1);
+                    if (section == SECTION_STORE)
+                        g_count = Store_Count();    // its items at once (only its background waits)
+                    PlayLater(SOUND_MOVE);
+                }
+                else
+                    PlayLater(SOUND_BUMP);
+                down &= ~(KEY_L | KEY_R);           // (the Store's list pages with them otherwise)
+            }
+
+            if (InLibrary() && g_gameCount > 0)
+            {
+                // The Library: every game, searched (Y), sorted and filtered (SELECT); A opens the
+                // highlighted one, B clears the search. Taps: the search and sort bar, and the games
+                // like the HOME Menu's (touching one highlights it; touching the highlighted one and
+                // letting go on it opens it).
+                const ThemeSections *ts = Theme_Sections();
+                int  tap = LIBRARY_TAP_NONE, was = g_librarySelected;
+                bool tapOpens = false, changed = false;
+                if (down & KEY_TOUCH)
+                {
+                    touchPosition touch;
+                    hidTouchRead(&touch);
+                    tap = ts->libraryAt != NULL ? ts->libraryAt(touch.px, touch.py) : LIBRARY_TAP_NONE;
+                    touchActive = !g_sortOpen && tap >= 0 && tap == g_librarySelected;
+                    touchMoved = false;
+                }
+                else if ((held & KEY_TOUCH) && touchActive)
+                {
+                    touchPosition touch;
+                    hidTouchRead(&touch);
+                    if (ts->libraryAt == NULL || ts->libraryAt(touch.px, touch.py) != g_librarySelected)
+                        touchMoved = true;              // slid off it
+                }
+                if ((up & KEY_TOUCH) && touchActive)
+                {
+                    touchActive = false;
+                    tapOpens = !touchMoved;
+                }
+
+                if (g_sortOpen)
+                {
+                    // The sheet: Sort by in one column, Show in the other; A (or a tap) chooses a line.
+                    int  cursor = g_sortCursor, column = cursor < SORT_COUNT ? 0 : 1;
+                    int  line = column == 0 ? cursor : cursor - SORT_COUNT;
+                    bool choose = (down & KEY_A) != 0;
+                    if (dir & KEY_UP)
+                        line--;
+                    if (dir & KEY_DOWN)
+                        line++;
+                    if ((dir & KEY_LEFT) && column == 1)
+                        column = 0;
+                    if ((dir & KEY_RIGHT) && column == 0)
+                        column = 1;
+                    line = Clamp(line, 0, (column == 0 ? SORT_COUNT : SHOW_COUNT) - 1);
+                    g_sortCursor = column == 0 ? line : SORT_COUNT + line;
+                    if (tap >= 0 && tap < SORT_COUNT + SHOW_COUNT)
+                        g_sortCursor = tap, choose = true;
+                    if (choose)
+                    {
+                        if (g_sortCursor < SORT_COUNT)
+                            g_librarySort = g_sortCursor;
+                        else
+                            g_libraryShow = g_sortCursor - SORT_COUNT;
+                        Library_Update();
+                        KeepLibraryShown();
+                        PlayLater(SOUND_SELECT);
+                        changed = true;
+                    }
+                    else if (g_sortCursor != cursor)
+                        PlayLater(SOUND_TICK);
+                    else if (down & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))
+                        PlayLater(SOUND_BUMP);
+                    if (down & (KEY_B | KEY_SELECT))
+                    {
+                        g_sortOpen = false;
+                        PlayLater(SOUND_BACK);
+                    }
+                    if (choose || g_sortCursor != cursor || (down & (KEY_B | KEY_SELECT)))
+                        redraw = 2;
+                }
+                else if ((down & KEY_Y) || tap == LIBRARY_TAP_SEARCH)
+                {
+                    Sound_Play(SOUND_SELECT);           // now: the keyboard takes over the screens
+                    if (SearchLibrary())
+                    {
+                        Library_Update();
+                        g_librarySelected = 0;
+                        g_libraryTop = 0;
+                        changed = true;
+                    }
+                    redraw = 2;
+                }
+                else if ((down & KEY_SELECT) || tap == LIBRARY_TAP_SORT)
+                {
+                    g_sortOpen = true;
+                    g_sortCursor = g_librarySort;
+                    touchActive = false;
+                    redraw = 2;
+                    PlayLater(SOUND_SELECT);
+                }
+                else if ((down & KEY_B) && g_libraryQuery[0] != '\0')
+                {
+                    g_libraryQuery[0] = '\0';
+                    Library_Update();
+                    KeepLibraryShown();
+                    changed = true;
+                    redraw = 2;
+                    PlayLater(SOUND_BACK);
+                }
+                else if (g_libraryCount > 0 && ((down & KEY_A) || tapOpens))
+                {
+                    g_picking = false;
+                    details = false;
+                    bottomFade = 0;
+                    touchActive = false;
+                    redraw = 2;
+                    const Game *g = &g_games[game];
+                    PlayLater(g->total > 0 && g->unlocked == g->total ? SOUND_COMPLETE : SOUND_SELECT);
+                }
+                else if (g_libraryCount > 0)
+                {
+                    // Left/Right go along the games, Up/Down a row; Down from a row above a shorter
+                    // last row goes to its last game.
+                    int cols = ts->libraryColumns, k = g_librarySelected;
+                    int lastRow = (g_libraryCount - 1) / cols;
+                    if ((dir & KEY_LEFT) && k % cols > 0)
+                        k--;
+                    if ((dir & KEY_RIGHT) && k % cols < cols - 1 && k + 1 < g_libraryCount)
+                        k++;
+                    if ((dir & KEY_UP) && k / cols > 0)
+                        k -= cols;
+                    if ((dir & KEY_DOWN) && k / cols < lastRow)
+                        k = k + cols < g_libraryCount ? k + cols : g_libraryCount - 1;
+                    if (tap >= 0 && tap < g_libraryCount)
+                        k = tap;
+                    if (k != g_librarySelected)
+                    {
+                        g_librarySelected = k;
+                        KeepLibraryShown();
+                    }
+                    else if (down & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN))
+                        PlayLater(SOUND_BUMP);
+                }
+
+                // Another game highlighted (moved, or the list changed): it loads once it settles.
+                int highlighted = g_libraryCount > 0 ? g_library[g_librarySelected] : -1;
+                if (highlighted != game || (changed && g_librarySelected != was))
+                {
+                    if (highlighted != game)
+                    {
+                        SELECT_POSITION(highlighted);
+                        if (!changed)
+                            PlayLater(SOUND_MOVE);
+                    }
+                    redraw = 2;
+                }
+            }
+            else if (g_gameCount > 0 && g_picking)
             {
                 // Choosing a game: Left/Right go along the games (Up/Down a row, if the theme shows
                 // them in rows), the highlighted one's stats are shown, A opens it (or the store).
@@ -1135,20 +1434,31 @@ int main(int argc, char **argv)
                     touchActive = false;
                     tapOpens = !touchMoved;
                 }
-                if (((down & KEY_A) || tapOpens) && (game < g_gameCount || Ui_IsStore(game)))
+                if (((down & KEY_A) || tapOpens) && Ui_IsAll(game))
+                {
+                    // Every game: the Library.
+                    s_homePosition = game;
+                    g_section = SECTION_LIBRARY;
+                    touchActive = false;
+                    SELECT_POSITION(g_libraryCount > 0 ? g_library[g_librarySelected] : -1);
+                    PlayLater(SOUND_SELECT);
+                }
+                else if (((down & KEY_A) || tapOpens) && (GameAt(game) >= 0 || Ui_IsStore(game)))
                 {
                     g_picking = false;
                     details = false;
                     bottomFade = 0;
                     touchActive = false;
                     redraw = 2;
-                    const Game *g = game < g_gameCount ? &g_games[game] : NULL;
+                    const Game *g = GameAt(game) >= 0 ? &g_games[game] : NULL;
                     PlayLater(g != NULL && g->total > 0 && g->unlocked == g->total ? SOUND_COMPLETE : SOUND_SELECT);
                 }
                 int step = ((dir & KEY_RIGHT) ? 1 : 0) - ((dir & KEY_LEFT) ? 1 : 0);
                 if (g_theme->pickColumns > 1)
                     step += (((dir & KEY_DOWN) ? 1 : 0) - ((dir & KEY_UP) ? 1 : 0)) * g_theme->pickColumns;
                 int next = tapped >= 0 && g_picking ? tapped : Clamp(game + step, 0, Ui_RowPositions() - 1);
+                if (!g_picking || g_section != SECTION_HOME)
+                    next = game;                    // (A went to the Library)
                 if (next != game)
                 {
                     game = next;
@@ -1190,7 +1500,7 @@ int main(int argc, char **argv)
                     PlayLater(SOUND_BACK);
                 }
             }
-            else if (g_gameCount > 0 && g_theme->gameList && (down & KEY_B))
+            else if (g_gameCount > 0 && g_theme->gameList && (down & KEY_B) && !(Ui_Sections() && g_section == SECTION_STORE))
             {
                 // Back to choosing a game.
                 g_picking = true;
@@ -1221,8 +1531,20 @@ int main(int argc, char **argv)
                     }
                 }
 
+                // Left/Right: the game before or after, in the order it was chosen from (Home's
+                // games, the Library's list); the Store's items stay.
                 int side = ((dir & KEY_RIGHT) ? 1 : 0) - ((dir & KEY_LEFT) ? 1 : 0);
                 int next = Clamp(game + side, 0, Ui_RowPositions() - 1);
+                if (Ui_Sections() && g_section == SECTION_HOME)
+                    next = Ui_HomeGames() > 0 ? Clamp(game + side, 0, Ui_HomeGames() - 1) : game;
+                else if (Ui_Sections() && g_section == SECTION_LIBRARY && g_libraryCount > 0)
+                {
+                    g_librarySelected = Clamp(g_librarySelected + side, 0, g_libraryCount - 1);
+                    KeepLibraryShown();
+                    next = g_library[g_librarySelected];
+                }
+                else if (Ui_Sections())
+                    next = game;
                 if (next != game)
                 {
                     game = next;
@@ -1265,6 +1587,8 @@ int main(int argc, char **argv)
                     if (g_selected != was)
                     {
                         redrawBottom = 2;
+                        if (Ui_Sections() && g_section == SECTION_STORE)
+                            redrawTop = 2;              // (the Store's top screen shows the selected item)
                         PlayLater(SOUND_TICK);
                     }
                     else if (down & (KEY_UP | KEY_DOWN | KEY_L | KEY_R))
@@ -1336,12 +1660,17 @@ int main(int argc, char **argv)
             s_sound = -1;
         }
 
-        // The old background finishes fading out before the next game is loaded over it.
-        if (!loading && g_gameCount > 0 && heroFor != game && osGetTime() >= heroAt && heroLevel == 0)
+        // The old background finishes fading out before the next game is loaded over it (unless
+        // it's this game's own: then the load leaves it alone, and it can stay on the screen).
+        int  wanted = GameAt(game);
+        bool heroKept = wanted >= 0 && heroTitle != 0 && heroTitle == g_games[wanted].titleId;
+        if (!loading && g_gameCount > 0 && heroFor != game && osGetTime() >= heroAt && (heroLevel == 0 || heroKept))
         {
-            if (game < g_gameCount)
+            if (wanted >= 0)
             {
-                StartLoading(game);
+                if (!heroKept)
+                    heroTitle = 0;          // (g_hero is about to be read over)
+                StartLoading(game, heroKept);
                 loading = true;
             }
             else if (Ui_IsStore(game))
@@ -1350,14 +1679,16 @@ int main(int argc, char **argv)
                 // after it gives some: g_coins), and its own background (made on the spot, so not for
                 // a theme that doesn't show it: that takes a while).
                 heroFor = game;
+                bool shown = g_count > 0;   // (the Store section shows its items before this)
                 g_count = Store_Count();
                 g_heroReady = !(Theme_Flags() & THEME_FLAG_NO_BACKGROUND);
                 if (g_heroReady)
                 {
+                    heroTitle = 0;          // (g_hero now holds the store's)
                     Ui_StoreBackground(g_hero);
                     Draw_DimHero(g_hero, g_heroDim);
                 }
-                if (!g_picking)
+                if (!g_picking && !shown)
                 {
                     bottomFade = 0;
                     fadeHeld = true;
@@ -1371,14 +1702,22 @@ int main(int argc, char **argv)
                 redraw = 2;
             }
         }
+        // A game's background shows as soon as it's read, while the rest of it still loads.
+        if (loading && !s_loaded.keepHero && heroTitle == 0 && __atomic_load_n(&s_heroLoaded, __ATOMIC_ACQUIRE))
+        {
+            heroTitle = g_games[s_loaded.game].titleId;
+            heroOk = s_loaded.heroReady;
+        }
         if (loading && LoadingDone(false))
         {
             loading = false;
+            if (!s_loaded.keepHero)         // (in case it finished since the check above)
+                heroTitle = g_games[s_loaded.game].titleId, heroOk = s_loaded.heroReady;
             if (s_loaded.game == game)      // still selected (else the one that is loads next)
             {
                 BENCH_TIME(BENCH_LOAD, UseLoaded());
                 heroFor = game;
-                g_heroReady = s_loaded.heroReady;
+                g_heroReady = heroOk;
                 if (!g_picking)
                 {
                     bottomFade = 0;         // its list fades in, from its first frame drawn
@@ -1396,10 +1735,14 @@ int main(int argc, char **argv)
             if (milliseconds > 100)
                 milliseconds = 100;         // after a pause, don't jump
 
-            if (g_gameCount > 0 && g_theme->animate(game, milliseconds))
+            if (g_gameCount > 0 && (GameAt(game) >= 0 || !InLibrary()) && g_theme->animate(game, milliseconds))
                 redrawTop = 2;
 
-            int target = g_heroReady && heroFor == game ? 256 : 0;
+            // A game's background from when it's read; the store's once it's made.
+            int  heroGame = GameAt(game);
+            bool heroShown = heroGame >= 0 ? heroOk && heroTitle != 0 && heroTitle == g_games[heroGame].titleId
+                                           : g_heroReady && heroFor == game;
+            int  target = heroShown ? 256 : 0;
             if (heroLevel != target && (Theme_Flags() & THEME_FLAG_NO_BACKGROUND))
                 heroLevel = target;         // the theme doesn't show it: nothing to fade, or redraw
             else if (heroLevel != target)
@@ -1407,6 +1750,13 @@ int main(int argc, char **argv)
                 int step = milliseconds * 256 / (target != 0 ? HERO_FADE_MS : HERO_OUT_MS);
                 heroLevel = Ui_Approach(heroLevel, target, step > 0 ? step : 1);
                 redrawTop = 2;
+            }
+
+            if (tabFade < 256)
+            {
+                int step = milliseconds * 256 / TAB_FADE_MS;
+                tabFade = Ui_Approach(tabFade, 256, step > 0 ? step : 1);
+                redraw = 2;                 // both screens whole each frame (and the other buffer once it ends)
             }
 
             if (bottomFade < 256)
@@ -1439,13 +1789,16 @@ int main(int argc, char **argv)
             bool top = redraw > 0 || redrawTop > 0;
             bool bottom = redraw > 0 || redrawBottom > 0;
             // The theme's bottom screen sets every pixel, and its top screen may: no clearing first.
-            int  topMode = !top ? DRAW_KEEP : !sharing && g_theme->topCovers(heroLevel) ? DRAW_COVER : DRAW_CLEAR;
+            bool sectionTop = Ui_Sections() && g_section != SECTION_HOME && (!settings || g_theme->drawSettingsTop == NULL);
+            int  topMode = !top ? DRAW_KEEP
+                         : !sharing && (sectionTop || g_theme->topCovers(heroLevel)) ? DRAW_COVER : DRAW_CLEAR;
             int  bottomMode = !bottom ? DRAW_KEEP : !sharing ? DRAW_COVER : DRAW_CLEAR;
 
 #ifdef BENCH
             Bench_DrawStart();
 #endif
             SetTabs(settings, sharing, details, game, heroFor == game);
+            g_settingsOpen = settings, g_settingsItem = settingItem;
             Draw_Begin(topMode, bottomMode);
             if (sharing)
             {
@@ -1491,9 +1844,16 @@ int main(int argc, char **argv)
                 view.tabPressed = g_tabPressed, view.theme = g_theme;
                 if (Ui_IsStore(game))
                     view.coins = g_coins, view.owned = Store_OwnedCount();
-                bool listShown = game < g_gameCount || Ui_IsStore(game);
+                bool listShown = GameAt(game) >= 0 || Ui_IsStore(game);
                 bool sameView = keptValid && memcmp(&view, &keptView, sizeof(view)) == 0;
-                if (bottom && listShown && (sameView || bottomFade < 256))
+                if (InLibrary())
+                {
+                    // The Library's grid (or its sort and filter sheet), drawn straight onto the screen.
+                    if (bottom)
+                        Theme_Sections()->drawLibraryBottom();
+                    keptValid = false;
+                }
+                else if (bottom && listShown && (sameView || bottomFade < 256))
                 {
                     if (!sameView)
                     {
@@ -1517,6 +1877,8 @@ int main(int argc, char **argv)
             }
             if (!top && idle)
                 BENCH_TIME(BENCH_LIGHT, g_theme->drawIdle());
+            if (tabFade < 256)
+                Draw_Blend(256 - (256 - tabFade) * (256 - tabFade) / 256);    // (easing out)
 #ifdef BENCH
             Bench_DrawDone();
             Draw_End();

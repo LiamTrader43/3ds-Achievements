@@ -10,6 +10,7 @@
 
 #include "achievements.h"
 #include "chars.h"
+#include "played.h"
 
 #define SMDH_SIZE   0x36C0
 #define SMDH_ICON   0x24C0      // 48x48 icon
@@ -109,6 +110,30 @@ static bool ReadSmdh(u64 titleId, u8 *smdh)
     return false;
 }
 
+// (libctru's archive.h: a file's time, in seconds since 1970)
+Result archive_getmtime(const char *name, u64 *mtime);
+
+u64 Games_LastPlayed(u64 titleId)
+{
+    char path[96], sd[104], text[24];
+    GamePath(titleId, PLAYED_FILE, path, sizeof(path));
+    FILE *f = fopen(path, "rb");
+    if (f != NULL)
+    {
+        size_t n = fread(text, 1, sizeof(text) - 1, f);
+        fclose(f);
+        text[n] = '\0';
+        u64 when = strtoull(text, NULL, 10);
+        if (when != 0)
+            return when;
+    }
+    // Before the tracker wrote played.txt: the latest unlock.
+    u64 mtime = 0;
+    GamePath(titleId, "progress.txt", path, sizeof(path));
+    snprintf(sd, sizeof(sd), "sdmc:%s", path);
+    return R_SUCCEEDED(archive_getmtime(sd, &mtime)) ? mtime : 0;
+}
+
 static int CompareGames(const void *a, const void *b)
 {
     const Game *x = a, *y = b;
@@ -147,7 +172,56 @@ static void WriteCachedSmdh(u64 titleId, const u8 *smdh)
     fclose(f);
 }
 
+// The backgrounds read last (whether a game has one, and its pixels), the least recently
+// used one replaced: going back and forth between games doesn't read their files again.
+#define HERO_KEPT 6
+static struct
+{
+    u64      titleId;               // 0: free
+    bool     has;
+    u8      *pixels;                // HERO_BYTES, kept even when the slot is reused for a game without one
+    unsigned used;
+} s_heroes[HERO_KEPT];
+static unsigned s_heroUse;
+
+static bool ReadHero(u64 titleId, u8 *pixels);
+
 bool Games_LoadHero(u64 titleId, u8 *pixels)
+{
+    int slot = 0;
+    for (int i = 0; i < HERO_KEPT; i++)
+    {
+        if (s_heroes[i].titleId == titleId)
+        {
+            s_heroes[i].used = ++s_heroUse;
+            if (s_heroes[i].has)
+                memcpy(pixels, s_heroes[i].pixels, HERO_BYTES);
+            return s_heroes[i].has;
+        }
+        if (s_heroes[i].titleId == 0 || (s_heroes[slot].titleId != 0 && s_heroes[i].used < s_heroes[slot].used))
+            slot = i;
+    }
+
+    bool has = ReadHero(titleId, pixels);
+    if (has && s_heroes[slot].pixels == NULL)
+        s_heroes[slot].pixels = malloc(HERO_BYTES);
+    if (has && s_heroes[slot].pixels == NULL)
+        return true;                // (not kept: no memory for it)
+    if (has)
+        memcpy(s_heroes[slot].pixels, pixels, HERO_BYTES);
+    s_heroes[slot].titleId = titleId;
+    s_heroes[slot].has = has;
+    s_heroes[slot].used = ++s_heroUse;
+    return has;
+}
+
+void Games_ForgetHeroes(void)
+{
+    for (int i = 0; i < HERO_KEPT; i++)
+        s_heroes[i].titleId = 0;
+}
+
+static bool ReadHero(u64 titleId, u8 *pixels)
 {
     char path[64];
 
