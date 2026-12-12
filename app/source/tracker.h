@@ -28,6 +28,13 @@ bool        Tracker_PatchedAllowed(void);
 // Remembers that choice. The tracker reads it each time a game starts.
 void        Tracker_SetPatchedAllowed(bool allowed);
 
+// True if the tracker saves a screenshot of both screens, banner included, when an achievement
+// unlocks (in /luma/screenshots, as Luma's own; off by default).
+bool        Tracker_Screenshots(void);
+
+// Remembers that choice. The tracker reads it at each unlock.
+void        Tracker_SetScreenshots(bool on);
+
 // The buttons that open the in-game achievement list (hotkey.h): /achievements/hotkey.txt, else R + A + Left.
 u32         Tracker_Hotkey(void);
 

@@ -791,6 +791,28 @@ static void FindSentinels(void)
     }
 }
 
+// Overlay_AtMoment's, and the banner being shown while it's called (Overlay_Tick).
+static struct
+{
+    u32   ms;
+    void (*fn)(void *);
+    void *arg;
+} s_moment;
+static DrawArgs *s_showing;
+
+void Overlay_AtMoment(u32 milliseconds, void (*fn)(void *), void *arg)
+{
+    s_moment.ms = milliseconds;
+    s_moment.fn = fn;
+    s_moment.arg = arg;
+}
+
+void Overlay_Tick(void)
+{
+    if (s_showing != NULL)
+        OverlayTick(s_showing);
+}
+
 void Overlay_Show(const char *title, const char *text, const char *rightText, u32 milliseconds)
 {
     static char fittedTitle[64], fittedText[128];
@@ -824,7 +846,8 @@ void Overlay_Show(const char *title, const char *text, const char *rightText, u3
     svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
     g_stats.priorityResult = svcSetThreadPriority(CUR_THREAD_HANDLE, BANNER_PRIORITY);
 
-    for (u64 end = osGetTime() + milliseconds; osGetTime() < end; )
+    u64 begin = osGetTime();
+    for (u64 end = begin + milliseconds; osGetTime() < end; )
     {
         u64 start = svcGetSystemTick();
         if (last != 0 && (u32)((start - last) / CPU_TICKS_PER_USEC) > g_stats.maxGapUs)
@@ -843,8 +866,21 @@ void Overlay_Show(const char *title, const char *text, const char *rightText, u3
         g_stats.stride = args.stride;
         g_stats.ticks++;
 
+        if (s_moment.fn != NULL && osGetTime() - begin >= s_moment.ms)
+        {
+            void (*fn)(void *) = s_moment.fn;
+            u64 from = osGetTime();
+            s_moment.fn = NULL;
+            s_showing = &args;
+            fn(s_moment.arg);
+            s_showing = NULL;
+            end += osGetTime() - from;  // the banner's time with the game going on
+            last = 0;                   // (no gap between checks)
+        }
+
         svcSleepThread(250 * 1000LL);
     }
+    s_moment.fn = NULL;
 
     if (R_SUCCEEDED(g_stats.priorityResult))
         svcSetThreadPriority(CUR_THREAD_HANDLE, priority);

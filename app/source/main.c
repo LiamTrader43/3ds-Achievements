@@ -102,6 +102,7 @@ static void ShareSounds(void)
 // into g_hero and g_heroDim (not shown meanwhile), and can show as soon as s_heroLoaded says
 // so, while the rest still loads; keepHero: g_hero already holds it, so it isn't read again.
 #define LOADER_STACK    0x10000
+#define FIRST_PICTURES  5               // achievement pictures read with the rest (a theme's list shows 3 to 5)
 typedef struct
 {
     int         game;
@@ -213,6 +214,12 @@ static void LoadThread(void *arg)
         static const char *ids[MAX_ACHIEVEMENTS];
         if (Achievements_Ids(ids, MAX_ACHIEVEMENTS) == l->count)
             Games_LoadIcons(Achievements_GameId(), ids, l->count, &l->icons);
+        // The pictures shown first (the top of the list, the latest unlocks) are read now, the
+        // others when they're scrolled to.
+        for (int i = 0; i < l->count && i < FIRST_PICTURES; i++)
+            Games_Icon(&l->icons, i, l->isUnlocked[i]);
+        for (int k = 0; k < l->recentCount; k++)
+            Games_Icon(&l->icons, l->recent[k], true);
     }
     __atomic_store_n(&s_loaderDone, true, __ATOMIC_RELEASE);
 }
@@ -586,6 +593,12 @@ static void ChangeSetting(int i)
     }
     else if (i == SETTING_HOTKEY)
         OpenHotkey();
+    else if (i == SETTING_SCREENSHOTS)
+    {
+        Tracker_SetScreenshots(!g_screenshots);
+        g_screenshots = Tracker_Screenshots();          // what was actually saved
+        PlayLater(g_screenshots ? SOUND_TOGGLE_ON : SOUND_TOGGLE_OFF);
+    }
 }
 
 // Line i of the sound list (MENU_SOUNDS): a set (heard at once), or Off.
@@ -778,6 +791,7 @@ int main(int argc, char **argv)
     Store_SetGames(g_games, g_gameCount);          // (for what finishing them unlocks)
     g_trackerRunning = Tracker_Running();
     g_patchedAllowed = Tracker_PatchedAllowed();
+    g_screenshots = Tracker_Screenshots();
     g_hotkey = Tracker_Hotkey();
     g_rosalinaCount = Tracker_RosalinaCombos(g_rosalina);  // the settings say if the buttons clash with it
     Result autostartOff = Autostart_Check();    // turned off since? (a start that failed, a system update)
@@ -945,6 +959,8 @@ int main(int argc, char **argv)
                 Sound_Play(SOUND_SELECT);   // now: the download takes a while
                 LoadingDone(true);
                 loading = false;
+                Games_FreeIcons(&s_loaded.icons);       // (their icons.bin files may be replaced)
+                Games_FreeIcons(&g_icons);
                 Result res = Update_Download(ShowDownloadProgress);
                 if (R_FAILED(res))
                     g_popup = POPUP_UPDATE_FAILED;

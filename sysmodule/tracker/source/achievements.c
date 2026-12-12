@@ -57,6 +57,8 @@ typedef struct
     bool            isPart;     // "@part ...": saved like an achievement, but only counts for its parent
     int16_t         parent;     // a part's achievement (its first line), -1 for none
     uint8_t         matches;
+    bool            first;      // the first line with its ID (later lines are extra conditions)
+    bool            listed;     // an achievement of the list (Listed)
     uint32_t        measured;   // the trigger's latest Measured value above 0 (or measured.txt's)
 } Achievement;
 
@@ -221,6 +223,79 @@ static void ShiftTrigger(rc_trigger_t *trigger)
 
 static bool g_noRoom;           // a condition couldn't be given that room: the load fails
 
+// The app (app/source/shared.c defines ACHIEVEMENTS_LIST_ONLY) never checks conditions: it only
+// needs to know which lines the tracker keeps and, for a Measured condition, its target. So it
+// keeps an rc condition only if it may have a Measured flag ("M:" or "G:", either case: those
+// letters before a ':' are only ever that flag, and keeping one that isn't costs time, nothing
+// else), and of the others only works out whether the tracker would keep them (ConditionCounts).
+// Parsing every condition was most of the time the app took to load a game. The tracker keeps
+// every one.
+#ifdef ACHIEVEMENTS_LIST_ONLY
+static bool KeepCondition(const char *condition)
+{
+    for (const char *c = condition; c[0] != '\0'; c++)
+        if (c[1] == ':' && (c[0] == 'M' || c[0] == 'm' || c[0] == 'G' || c[0] == 'g'))
+            return true;
+    return false;
+}
+
+// Conditions found valid, by a hash of their text (64-bit FNV-1a: two conditions that differ
+// won't share one). The app loads a game's definitions at its start (for its counts; each other
+// release of the game loads them again) and whenever the game is opened, and only the first
+// load needs to check them. Invalid ones aren't kept (they're rare: checked each time), and
+// once the table is full, new ones are checked each time.
+#define KNOWN_CONDITIONS 2048           // a power of two
+#define KNOWN_PROBES    16
+static uint64_t s_known[KNOWN_CONDITIONS];
+
+static bool ParseRoom(void);
+
+static uint64_t HashText(const char *text)
+{
+    uint64_t h = 14695981039346656037ull;
+    for (; *text != '\0'; text++)
+        h = (h ^ (uint8_t)*text) * 1099511628211ull;
+    return h != 0 ? h : 1;              // (0 is an empty place)
+}
+
+// Whether an rc condition parses: rc_trigger_size, which gives the same verdict as rc_parse_trigger.
+static bool ConditionValid(const char *condition)
+{
+    uint64_t h = HashText(condition);
+    uint32_t at = (uint32_t)h & (KNOWN_CONDITIONS - 1);
+    for (int probe = 0; probe < KNOWN_PROBES && s_known[at] != 0; probe++, at = (at + 1) & (KNOWN_CONDITIONS - 1))
+        if (s_known[at] == h)
+            return true;
+    if (!ParseRoom() || rc_trigger_size(condition) <= 0)
+        return false;
+    at = (uint32_t)h & (KNOWN_CONDITIONS - 1);
+    for (int probe = 0; probe < KNOWN_PROBES; probe++, at = (at + 1) & (KNOWN_CONDITIONS - 1))
+        if (s_known[at] == 0)
+        {
+            s_known[at] = h;
+            break;
+        }
+    return true;
+}
+
+// The tracker makes room for the valid conditions of the lines its first reading counts
+// (ConditionBytes: MAX_LINES at most), so a longer file with invalid conditions among those
+// lines keeps fewer of its later lines. The app keeps as many: those counted, in the same order.
+static int g_conditionsLeft;
+
+// Whether the tracker would keep a valid condition here (each one kept takes one counted).
+static bool ConditionCounts(const char *condition)
+{
+    if (g_conditionsLeft == 0 || !ConditionValid(condition))
+        return false;
+    g_conditionsLeft--;
+    return true;
+}
+#else
+#define KeepCondition(condition)   true
+#define ConditionCounts(condition) true     // (its room decides: ParseCondition)
+#endif
+
 // rcheevos allocates small temporaries while it parses (its lists of memory addresses,
 // ~1.5 KB) and doesn't check that it got them. So before each parse, make sure the heap
 // has room: take that much and give it back, and it's there for them. (The tracker's
@@ -256,20 +331,24 @@ static bool ParseCondition(const char *pos, const char *end, Achievement *a)
 {
     char condition[CONDITION_CAPACITY];
 
-    if (!ReadCondition(pos, end, condition, sizeof(condition), &pos) || !ParseRoom())
+    if (!ReadCondition(pos, end, condition, sizeof(condition), &pos) || !ConditionCounts(condition))
         return false;
-
-    // Its room in g_block was measured first (ConditionBytes); none left means the
-    // file changed between the two reads.
-    int    size = rc_trigger_size(condition);
-    size_t need = ALIGN8(size);
-    if (size <= 0 || g_spare == NULL || (size_t)(g_spareEnd - g_spare) < need)
-        return false;
-    a->trigger = rc_parse_trigger(g_spare, condition, NULL, 0);
-    if (a->trigger == NULL)
-        return false;
-    g_spare += need;
-    ShiftTrigger(a->trigger);
+    if (KeepCondition(condition))
+    {
+        // Its room in g_block was measured first (ConditionBytes); none left means the
+        // file changed between the two reads.
+        if (!ParseRoom())
+            return false;
+        int    size = rc_trigger_size(condition);
+        size_t need = ALIGN8(size);
+        if (size <= 0 || g_spare == NULL || (size_t)(g_spareEnd - g_spare) < need)
+            return false;
+        a->trigger = rc_parse_trigger(g_spare, condition, NULL, 0);
+        if (a->trigger == NULL)
+            return false;
+        g_spare += need;
+        ShiftTrigger(a->trigger);
+    }
 
     ParseText(pos, end, a);
     return true;
@@ -296,6 +375,7 @@ static bool ParseLine(const char *line, const char *end, Achievement *a)
     a->isPart = false;
     a->parent = -1;
     a->matches = 0;
+    a->measured = 0;
     if (!NextToken(&pos, end, a->id, ID_CAPACITY))
         return false;
     while (pos < end && IsSpace(*pos)) pos++;
@@ -377,7 +457,17 @@ static size_t ConditionBytes(const char *line, const char *end)
         return 0;
     while (pos < end && IsSpace(*pos)) pos++;
     if ((size_t)(end - pos) <= strlen(RC_PREFIX) || memcmp(pos, RC_PREFIX, strlen(RC_PREFIX)) != 0
-        || !ReadCondition(pos + strlen(RC_PREFIX), end, condition, sizeof(condition), &pos) || !ParseRoom())
+        || !ReadCondition(pos + strlen(RC_PREFIX), end, condition, sizeof(condition), &pos))
+        return 0;
+#ifdef ACHIEVEMENTS_LIST_ONLY
+    // Every valid one counts (ConditionCounts); only those the app keeps take room.
+    if (!ConditionValid(condition))
+        return 0;
+    g_conditionsLeft++;
+    if (!KeepCondition(condition))
+        return 0;
+#endif
+    if (!ParseRoom())
         return 0;
     int size = rc_trigger_size(condition);
     return size > 0 ? ALIGN8(size) : 0;
@@ -593,16 +683,30 @@ static void PartsOf(int p, int *done, int *total)
 }
 
 // Whether line i is an achievement: the first line with its ID, not a part, and (one done in
-// parts) with at least one part.
+// parts) with at least one part. (MarkLines works it out.)
 static bool Listed(int i)
 {
-    if (g_ach[i].isPart || !IsFirstLine(i))
-        return false;
-    if (!g_ach[i].isParent)
-        return true;
-    int done, total;
-    PartsOf(i, &done, &total);
-    return total > 0;
+    return g_ach[i].listed;
+}
+
+// Which lines are the first with their ID, and which are achievements (Listed): every list
+// asks it of every line (the tracker at each poll too), and it can't change once a game is
+// loaded, so it's worked out once (it was over and over, a lot of the app's time to load one).
+static void MarkLines(void)
+{
+    for (int i = 0; i < g_count; i++)
+    {
+        g_ach[i].first = true;
+        for (int j = 0; j < i && g_ach[i].first; j++)
+            g_ach[i].first = strcmp(g_ach[j].id, g_ach[i].id) != 0;
+    }
+    for (int i = 0; i < g_count; i++)
+    {
+        int done, total = 1;
+        if (g_ach[i].isParent)
+            PartsOf(i, &done, &total);
+        g_ach[i].listed = !g_ach[i].isPart && g_ach[i].first && total > 0;
+    }
 }
 
 // A title ID written as 16 hex digits (no 0x).
@@ -747,6 +851,9 @@ bool Achievements_Load(uint64_t titleId)
     g_folder[0] = '\0';
     g_shiftCount = 0;
     g_noRoom = false;
+#ifdef ACHIEVEMENTS_LIST_ONLY
+    g_conditionsLeft = 0;
+#endif
 
     // The file is read twice: first to measure what its lines need, then, once that's
     // allocated, to parse them. The file's buffer is freed last and so goes back to
@@ -792,14 +899,24 @@ bool Achievements_Load(uint64_t titleId)
             lines++;
         }
     }
+#ifndef ACHIEVEMENTS_LIST_ONLY
     free(file);
+    file = NULL;
+#endif
     if (lines == 0 || g_noRoom)
+    {
+        free(file);
         return false;
+    }
 
     size_t tableBytes = ALIGN8((size_t)lines * sizeof(Achievement));
     g_block = malloc(tableBytes + conditionBytes);
+#ifdef ACHIEVEMENTS_LIST_ONLY
+    if (g_block == NULL)        // (the app has the memory to keep the file meanwhile: no second read)
+#else
     file = g_block != NULL ? malloc(FILE_CAPACITY + 1) : NULL;
     if (file == NULL || !Platform_ReadFile(path, file, FILE_CAPACITY, &length))
+#endif
     {
         free(file);
         Achievements_Unload();
@@ -821,6 +938,7 @@ bool Achievements_Load(uint64_t titleId)
     g_spare = g_spareEnd = NULL;
     MarkMissable(file, file + length);
     FindParents();
+    MarkLines();
 
     // Unknown IDs (e.g. removed achievements) simply match nothing. With the game in the games
     // folder, a progress.txt still in its old folder counts too: until the app moves it there,
@@ -960,13 +1078,10 @@ int Achievements_Count(void)
     return g_count;
 }
 
-// Whether line i is the first with its ID (later lines are extra conditions).
+// Whether line i is the first with its ID (later lines are extra conditions; MarkLines).
 static bool IsFirstLine(int i)
 {
-    for (int j = 0; j < i; j++)
-        if (strcmp(g_ach[j].id, g_ach[i].id) == 0)
-            return false;
-    return true;
+    return g_ach[i].first;
 }
 
 void Achievements_Progress(int *unlocked, int *total)

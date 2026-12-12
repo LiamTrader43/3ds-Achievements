@@ -16,7 +16,8 @@
 // The heap area: the main thread's stack first (libctru's initSystem moves the stack to
 // the start of the heap area: __system_allocateHeaps maps it), then the heap.
 #define HEAP_BASE       0x08000000u
-#define HEAP_LIMIT      0x100000u       // the most the heap grows to (Ocarina of Time needs ~170 KB)
+#define HEAP_LIMIT      0x200000u       // the most the heap grows to (Ocarina of Time needs ~170 KB; a
+                                        // screenshot's copies of the screens up to 788 KB more: screenshot.c)
 #ifndef HEAP_RESERVE                    // (a test build can make it a variable)
 #define HEAP_RESERVE    (192 * 1024)    // memory it always leaves to the system
 #endif

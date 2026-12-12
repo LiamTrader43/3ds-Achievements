@@ -28,11 +28,22 @@ static void GamePath(u64 titleId, const char *name, char *path, size_t capacity)
         snprintf(path, capacity, "%s", old);
 }
 
+// Opens a file to be read in big pieces (whole, usually) without stdio's buffer, so each read
+// is one request to the system. With the buffer, newlib reads 1 KB a request (libctru gives
+// files no block size): a 470 KB icons.bin took ~470 requests, each a trip to the SD card.
+static FILE *OpenWhole(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f != NULL)
+        setvbuf(f, NULL, _IONBF, 0);
+    return f;
+}
+
 // Platform functions for the tracker's achievements.c. The app only reads the
 // files; it never checks conditions or writes progress.
 bool Platform_ReadFile(const char *path, char *buffer, uint32_t capacity, uint32_t *length)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = OpenWhole(path);
     if (f == NULL)
         return false;
     *length = (uint32_t)fread(buffer, 1, capacity, f);
@@ -117,7 +128,7 @@ u64 Games_LastPlayed(u64 titleId)
 {
     char path[96], sd[104], text[24];
     GamePath(titleId, PLAYED_FILE, path, sizeof(path));
-    FILE *f = fopen(path, "rb");
+    FILE *f = OpenWhole(path);
     if (f != NULL)
     {
         size_t n = fread(text, 1, sizeof(text) - 1, f);
@@ -149,7 +160,7 @@ static bool ReadCachedSmdh(u64 titleId, u8 *smdh)
 {
     char path[64];
     GamePath(titleId, "title.smdh", path, sizeof(path));
-    FILE *f = fopen(path, "rb");
+    FILE *f = OpenWhole(path);
     if (f == NULL)
         return false;
     size_t size = fread(smdh, 1, SMDH_SIZE, f);
@@ -224,7 +235,7 @@ static bool ReadHero(u64 titleId, u8 *pixels)
     char path[64];
 
     GamePath(titleId, "hero.bin", path, sizeof(path));
-    FILE *f = fopen(path, "rb");
+    FILE *f = OpenWhole(path);
     if (f == NULL)
         return false;
     fseek(f, 0, SEEK_END);
@@ -256,7 +267,7 @@ bool Games_LoadTrophies(u64 titleId, u16 *unlocked, u16 *locked)
     char path[64];
 
     GamePath(titleId, "trophy.bin", path, sizeof(path));
-    FILE *f = fopen(path, "rb");
+    FILE *f = OpenWhole(path);
     if (f == NULL)
         return false;
     bool ok = fread(unlocked, sizeof(u16), ICON_SIZE * ICON_SIZE, f) == ICON_SIZE * ICON_SIZE &&
@@ -267,64 +278,79 @@ bool Games_LoadTrophies(u64 titleId, u16 *unlocked, u16 *locked)
 
 void Games_LoadIcons(u64 titleId, const char *const *ids, int count, GameIcons *icons)
 {
-    static IconsPlace places[ICONS_MOST];
+    static u8 index[ICONS_HEADER_BYTES + ICONS_MOST * ICONS_ENTRY_BYTES];  // (the loader's only)
     char path[64];
 
     memset(icons, 0, sizeof(*icons));
     if (count > ICONS_MOST)
         count = ICONS_MOST;
     GamePath(titleId, "icons.bin", path, sizeof(path));
-    FILE *f = fopen(path, "rb");
+    FILE *f = OpenWhole(path);
     if (f == NULL)
         return;
 
-    // The whole file in one read (much quicker than a read per picture), then room for the
-    // locked pictures it leaves to be made.
+    // The index (the header, then where each achievement's pictures are) in one read; the
+    // pictures themselves when they're asked for.
     fseek(f, 0, SEEK_END);
     long size = ftell(f);
     fseek(f, 0, SEEK_SET);
-    u8 *data = size >= ICONS_HEADER_BYTES && size <= (long)ICONS_FILE_MOST ? malloc((size_t)size) : NULL;
-    bool read = data != NULL && fread(data, 1, (size_t)size, f) == (size_t)size;
-    fclose(f);
-    int found = read ? Icons_Find(data, (u32)size, ids, count, places) : 0;
+    size_t want = size >= ICONS_HEADER_BYTES && size <= (long)ICONS_FILE_MOST
+                  ? (size_t)size < sizeof(index) ? (size_t)size : sizeof(index) : 0;
+    size_t got = want > 0 ? fread(index, 1, want, f) : 0;
+    u32 indexBytes = got >= ICONS_HEADER_BYTES ? Icons_IndexBytes(index, (u32)size) : 0;
+    int found = indexBytes > 0 && got >= indexBytes ? Icons_Find(index, (u32)size, ids, count, icons->places) : 0;
     if (found == 0)
     {
-        free(data);
+        fclose(f);
+        memset(icons, 0, sizeof(*icons));
         return;
     }
-    int made = 0;
-    for (int i = 0; i < count; i++)
-        made += places[i].unlocked != 0 && places[i].locked == 0;
-    size_t madeAt = ((size_t)size + 3) & ~(size_t)3;
-    u8 *memory = realloc(data, madeAt + (size_t)made * ICONS_PICTURE_BYTES);
-    if (memory == NULL)
-    {
-        free(data);
-        return;
-    }
+    icons->file = f;
+    icons->count = found;
+}
 
-    u16 *next = (u16 *)(memory + madeAt);
-    for (int i = 0; i < count; i++)
+const u16 *Games_Icon(GameIcons *icons, int i, bool unlocked)
+{
+    if (i < 0 || i >= ICONS_MOST || icons->places[i].unlocked == 0)
+        return NULL;
+    u16 **picture = &icons->pictures[i][unlocked];
+    if (*picture == NULL && !icons->failed[i][unlocked])
     {
-        if (places[i].unlocked == 0)
-            continue;
-        icons->unlocked[i] = (const u16 *)(memory + places[i].unlocked);
-        if (places[i].locked != 0)
-            icons->locked[i] = (const u16 *)(memory + places[i].locked);
+        u32  at = unlocked ? icons->places[i].unlocked : icons->places[i].locked;
+        u16 *p = malloc(ICONS_PICTURE_BYTES);
+        bool ok = false;
+        if (p != NULL && at != 0)
+            ok = icons->file != NULL && fseek(icons->file, (long)at, SEEK_SET) == 0 &&
+                 fread(p, 1, ICONS_PICTURE_BYTES, icons->file) == ICONS_PICTURE_BYTES;
+        else if (p != NULL)
+        {
+            const u16 *from = Games_Icon(icons, i, true);       // (no locked one in the file)
+            if (from != NULL)
+            {
+                Icons_MakeLocked(from, p);
+                ok = true;
+            }
+        }
+        if (ok)
+            *picture = p;
         else
         {
-            Icons_MakeLocked(icons->unlocked[i], next);
-            icons->locked[i] = next;
-            next += ICONS_PIXELS;
+            free(p);
+            icons->failed[i][unlocked] = true;
         }
     }
-    icons->memory = memory;
-    icons->count = found;
+    return *picture;
 }
 
 void Games_FreeIcons(GameIcons *icons)
 {
-    free(icons->memory);
+    for (int i = 0; i < ICONS_MOST; i++)
+    {
+        free(icons->pictures[i][0]);
+        free(icons->pictures[i][1]);
+    }
+    if (icons->file != NULL)
+        fclose(icons->file);
     memset(icons, 0, sizeof(*icons));
 }
 

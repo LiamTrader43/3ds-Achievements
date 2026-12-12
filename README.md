@@ -46,7 +46,7 @@ Since version 1.4.0, the app updates itself. When a new release is out, it offer
 | Drag the touch screen | Scroll achievements |
 | A, or tap an achievement | Show it in full: the whole name and description, and for one done in parts, which parts are done (B or a tap goes back, Up/Down show the next ones) |
 | L / R | Jump a page |
-| X | Settings: the tracker, starting it with the console, patched games, the in-game menu buttons, the theme and the sounds |
+| X | Settings: the tracker, starting it with the console, patched games, the in-game menu buttons, screenshots, the theme and the sounds |
 | Y | Share the open game's progress (A saves the image to the SD card, B goes back) |
 | 3D slider | Depth on the top screen: the game's art sits behind the screen and the selected game comes forward |
 | START | Exit |
@@ -72,6 +72,8 @@ Patches and mods can change how a game behaves, so while Luma's game patching is
 Press X for the settings. **Tracker** turns the tracker on or off, **Start with the console** is explained below and **Patched games** above.
 
 **Menu buttons** changes the buttons that open the list in a game: press A, then hold 2 to 4 buttons until the bar fills (B alone cancels). Buttons that Luma's Rosalina menu uses can't be chosen, and if the ones you hold could get in the way while playing, such as only 2 buttons or L + R + Start, the app says why and asks before using them.
+
+**Screenshots** saves both screens each time you unlock an achievement, with the banner on the bottom screen. They're the same files Luma makes when you take a screenshot from the Rosalina menu: BMPs in `/luma/screenshots` on the SD card, named by the date and time, with `_top.bmp` and `_bot.bmp` (and `_top_right.bmp` with the 3D slider up). They're taken the moment the banner appears, with the game still running, and written in the background while you keep playing. Only when there isn't enough free memory to hold a copy of the screens does the game pause instead, while they're written, about as long as Luma's own screenshots take. It's off until you turn it on.
 
 **Sounds** chooses how the app sounds as you move around and open things, and what you hear in games when a banner shows or you use the list: **Air** (the default: soft pops and airy whooshes), **Felt** (muted wooden taps), **Glass** (soft bell tones), **String** (plucked guitar strings) or **Chip** (square waves like an old handheld), or **Off**. Press A on it, pick one and you hear it straight away. Sounds need the 3DS's DSP firmware, `/3ds/dspfirm.cdc` on the SD card, which most setups already have (the DSP1 app makes it). Without it the app stays silent and the setting tells you the file is missing; games still play the sounds, since they don't need it.
 

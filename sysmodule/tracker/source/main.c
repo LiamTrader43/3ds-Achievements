@@ -8,7 +8,8 @@
 // banner on the bottom screen (overlay.c; more than 3 at once share one). A few seconds after a game starts,
 // a banner shows its progress (or that it has no achievements).
 // R + A + Left (or the buttons chosen in the app: hotkey.h) pauses the game and shows the achievement list (menu.c).
-// Banners and the list play the sounds chosen in the app (sfx.h).
+// Banners and the list play the sounds chosen in the app (sfx.h). With the app's Screenshots setting on, each
+// unlock banner is saved with both screens, as Luma's own screenshots (screenshot.h).
 
 #include <3ds.h>
 
@@ -27,6 +28,7 @@
 #include "menu.h"
 #include "overlay.h"
 #include "played.h"
+#include "screenshot.h"
 #include "sfx.h"
 
 #define POLL_NS             (100 * 1000 * 1000LL)
@@ -37,6 +39,7 @@ Result svcControlService(u32 op, Handle *out, const char *name);
 #define PROCESS_TITLE_ID    0x10001
 #define BANNER_MS           6000
 #define BANNERS_EACH        3               // unlocks in one poll that still get a banner each; more share one
+#define SHOT_AT_MS          0               // into an unlock banner: its screenshot (as soon as it's up)
 #define APP_TITLE_ID        0x000400000AC41000ULL   // the Achievements app, when installed as a CIA
 #define LUMA_PATCHGAMES_BIT 2                       // in Luma's config (loader: singleOptions PATCHGAMES)
 #define ALLOW_PATCHED_PATH  "/achievements/allow_patched"   // exists while the app's setting is on
@@ -379,6 +382,25 @@ void Platform_Unlocked(const char *name, const char *description)
     snprintf(g_unlocks.list + used, sizeof(g_unlocks.list) - used, "%s%s", used > 0 ? ", " : "", name);
 }
 
+// The Screenshots setting: an unlock banner's screenshot, taken as the banner goes up (Overlay_AtMoment)
+// with the game going on, and written in the background (screenshot.h).
+static void TakeScreenshot(void *unused)
+{
+    (void)unused;
+    Screenshot_Take(g_game, Overlay_Tick);
+}
+
+// Logs the last screenshot once its files are written (with wait: waits for them), and gives back
+// the memory it held.
+static void ReportScreenshot(bool wait)
+{
+    char text[400];
+    if (!Screenshot_Report(text, sizeof(text), wait))
+        return;
+    Log("screenshot: %s", text);
+    Heap_Trim();
+}
+
 // Shows what the last poll unlocked: a banner each, or, when more than BANNERS_EACH
 // unlocked at once (a save loading with many already done), one banner for all of
 // them ("13 achievements unlocked!" over their names) instead of a long run. Then a
@@ -401,6 +423,17 @@ static void ShowUnlocks(void)
         sounds[wanted++] = SFX_SAVED;
     if (g_unlocks.parts > 0)
         sounds[wanted++] = SFX_NOTICE;
+    // A screenshot needs memory for its copies of the screens (screenshot.c): the copies of the game's
+    // memory (164 KB) aren't needed until the next poll, which takes them again (as the menu does), once
+    // there's room (while the screenshot is written, polls may be skipped). None while the game isn't
+    // in front (the HOME Menu would be in it).
+    u32  applet;
+    bool shots = count > 0 && Screenshot_Wanted() && Menu_GameInFront(&applet);
+    if (shots)
+    {
+        GameMem_FreeCopies();
+        Heap_Trim();
+    }
     BannerLookOn();
     Sfx_Load(sounds, wanted, "unlock");
 
@@ -412,6 +445,11 @@ static void ShowUnlocks(void)
         {
             if (!(complete && i == count - 1 && Sfx_Play(SFX_COMPLETE)))
                 Sfx_Play(SFX_SAVED);
+            if (shots)
+            {
+                ReportScreenshot(true);         // (the last banner's, if it's still being written)
+                Overlay_AtMoment(SHOT_AT_MS, TakeScreenshot, NULL);
+            }
             Overlay_Show("Achievement unlocked!", g_unlocks.names[i], g_unlocks.progress[i], BANNER_MS);
             LogBannerStats();
         }
@@ -424,6 +462,11 @@ static void ShowUnlocks(void)
         snprintf(title, sizeof(title), "%d achievements unlocked!", count);
         snprintf(progress, sizeof(progress), "%d/%d", unlocked, total);
         Log("banner: %d unlocked at once, one banner", count);
+        if (shots)
+        {
+            ReportScreenshot(true);
+            Overlay_AtMoment(SHOT_AT_MS, TakeScreenshot, NULL);
+        }
         Overlay_Show(title, g_unlocks.list, progress, BANNER_MS);
         LogBannerStats();
     }
@@ -1043,6 +1086,7 @@ int main(void)
         if (g_status.stage < STAGE_POLLING)
             g_status.stage = STAGE_POLLING;
         Sfx_Poll();                 // frees the last banner's or the menu's sounds once they're over
+        ReportScreenshot(false);    // once its files are written
 
         if (g_bootPending && SystemUp())
         {
@@ -1224,6 +1268,7 @@ int main(void)
     }
 
     Log("tracker stopping");
+    ReportScreenshot(true);         // (its files finished first)
     Sfx_Stop();
     Achievements_SaveMeasured();
     svcCloseHandle(notification);

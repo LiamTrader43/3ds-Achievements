@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "hotkey.h"
+#include "screenshot_files.h"
 
 #define TRACKER_TITLE_ID    0x0004013000AC4102ULL
 #define PROCESS_TITLE_ID    0x10001     // Luma svcGetProcessInfo extension
@@ -66,6 +67,24 @@ bool Tracker_TurnedOff(void)
 bool Tracker_PatchedAllowed(void)
 {
     return FlagSet(ALLOW_PATCHED_PATH);
+}
+
+bool Tracker_Screenshots(void)
+{
+    return FlagSet("sdmc:" SCREENSHOT_FLAG_PATH);
+}
+
+void Tracker_SetScreenshots(bool on)
+{
+    if (!on)
+    {
+        remove("sdmc:" SCREENSHOT_FLAG_PATH);
+        return;
+    }
+
+    FILE *file = fopen("sdmc:" SCREENSHOT_FLAG_PATH, "wb");
+    if (file != NULL)
+        fclose(file);
 }
 
 void Tracker_SetPatchedAllowed(bool allowed)

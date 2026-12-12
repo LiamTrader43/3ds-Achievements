@@ -53,6 +53,7 @@ int         g_paidOwed;
 bool        g_trackerRunning;
 bool        g_patchedAllowed;
 u32         g_hotkey = HOTKEY_DEFAULT;
+bool        g_screenshots;
 u32         g_hotkeyHeld;
 int         g_hotkeyProgress;
 bool        g_hotkeyRosalina;
@@ -596,7 +597,7 @@ const u16 *Ui_Trophy(bool unlocked)
 
 const u16 *Ui_AchievementIcon(int i, bool unlocked)
 {
-    const u16 *own = i >= 0 && i < g_count && i < ICONS_MOST ? (unlocked ? g_icons.unlocked[i] : g_icons.locked[i]) : NULL;
+    const u16 *own = i >= 0 && i < g_count && i < ICONS_MOST ? Games_Icon(&g_icons, i, unlocked) : NULL;
     return own != NULL ? own : Ui_Trophy(unlocked);
 }
 
@@ -750,6 +751,11 @@ void Ui_Setting(int i, UiSetting *s)
                 "Hold these in a game to pause it and see its achievements. A changes them.";
             return;
         }
+        case SETTING_SCREENSHOTS:
+            s->name = "Screenshots";
+            s->on = g_screenshots;
+            s->description = "Saves both screens, banner included, in /luma/screenshots at each unlock.";
+            break;
         case SETTING_SOUNDS:
             s->name = "Sounds";
             s->on = Sound_Current() >= 0;

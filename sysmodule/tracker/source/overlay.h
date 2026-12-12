@@ -67,6 +67,16 @@ void    Overlay_EllipsizeIn(int font, char *out, u32 capacity, const char *text,
 // game swaps buffers. Blocks while shown. The game's next frames replace it afterwards.
 void    Overlay_Show(const char *title, const char *text, const char *rightText, u32 milliseconds);
 
+// Has the next Overlay_Show call fn(arg) once, `milliseconds` after the banner goes up (on its
+// thread, between its checks of the screen; the banner then stays up as much longer as fn took).
+// That banner forgets it, called or not. For the screenshot (screenshot.h).
+void    Overlay_AtMoment(u32 milliseconds, void (*fn)(void *), void *arg);
+
+// Only inside such an fn: one of the banner's own checks, which puts it back in a buffer the game
+// has just shown without it (a buffer new to the address registers is only checked the next time).
+// For fn to keep the banner on screen while it works.
+void    Overlay_Tick(void);
+
 // A one-line summary of what the last Overlay_Show saw (timing, buffer swaps,
 // whether the banner was restored before or after a frame was on screen).
 void    Overlay_Stats(char *out, u32 size);

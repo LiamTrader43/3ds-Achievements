@@ -58,18 +58,27 @@ void    Games_ForgetHeroes(void);
 bool    Games_LoadTrophies(u64 titleId, u16 *unlocked, u16 *locked);
 
 // A game's picture for each achievement (/achievements/<TitleID>/icons.bin, made by
-// tools/achievement_icons.py; the tracker's icons.h has its format): unlocked[i] and
-// locked[i] for achievement i of the list, NULL for one without a picture.
+// tools/achievement_icons.py; the tracker's icons.h has its format), for achievement i of the
+// list. Loading a game reads only where they are in the file; each picture is read when it's
+// first asked for (Games_Icon) and kept: a list shows a few at a time, and reading the whole
+// file (~450 KB) was most of the time a game took to load.
 typedef struct
 {
-    void       *memory;                 // the file, then the locked pictures made for it
-    const u16  *unlocked[ICONS_MOST], *locked[ICONS_MOST];
+    void       *file;                   // icons.bin (a FILE), open while pictures may be read from it
+    IconsPlace  places[ICONS_MOST];     // where each one's pictures are ({ 0, 0 }: it has none)
+    u16        *pictures[ICONS_MOST][2];    // read (or made) so far: [i][1] unlocked, [i][0] locked
+    bool        failed[ICONS_MOST][2];  // couldn't be read (or made): not tried again
     int         count;                  // achievements with a picture
 } GameIcons;
 
-// Reads the pictures of the achievements ids[0..count) (in list order). Without a file, or
-// memory for it, there are none (icons->count 0). Games_FreeIcons gives back the memory.
+// Finds the pictures of the achievements ids[0..count) (in list order). Without a file, or one
+// this app reads, there are none (icons->count 0). Games_FreeIcons gives back their memory and
+// closes the file: before the file may be replaced (Update_Download), and before loading again.
 void    Games_LoadIcons(u64 titleId, const char *const *ids, int count, GameIcons *icons);
 void    Games_FreeIcons(GameIcons *icons);
+
+// Achievement i's picture (NULL for none). A locked one the file leaves to be made is made from
+// its unlocked one (Icons_MakeLocked).
+const u16 *Games_Icon(GameIcons *icons, int i, bool unlocked);
 
 #endif
