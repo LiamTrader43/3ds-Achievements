@@ -2,13 +2,13 @@
 
 Achievements for Nintendo 3DS games, on real hardware with [Luma3DS](https://github.com/LumaTeam/Luma3DS).
 
-A background module watches the running game's memory. When you earn an achievement, it saves the unlock, shows a banner on the bottom screen, plays a sound and turns the notification light gold. When more than three unlock at once, such as when you load a save that has already done them, they share one banner. A companion app lists every game and achievement, in 3D on the top screen, downloads new ones from this repository, makes an image of your progress to share, and turns your achievement points into Play Coins to spend on new themes. Your games aren't modified.
+A background module watches the running game's memory. When you earn an achievement, it saves the unlock, shows a banner on the bottom screen, plays a sound and turns the notification light gold. When more than three unlock at once, such as when you load a save that has already done them, they share one banner. A companion app lists every game and achievement, in 3D on the top screen, lets you search and sort your games, downloads new ones from this repository, makes an image of your progress to share, and turns your achievement points into Play Coins to spend on new themes. Your games aren't modified.
 
 Questions, bug reports and news: join the [Discord server](https://discord.gg/MWZKkPytYc).
 
-| Choosing a game | Its achievements (A) |
+| Home | A game's achievements (A) |
 |---|---|
-| <img src="assets/screenshots/app.png" alt="The app with New Super Mario Bros. 2 chosen in the row of games over the game's art, between Mario Kart 7 and Ocarina of Time 3D, with the store's tile at the end of the row, and on the bottom screen its progress: 12 of 90 achievements, 56 of 643 points, the three latest unlocks with their pictures, and totals for all games" width="400"> | <img src="assets/screenshots/achievements.png" alt="New Super Mario Bros. 2 opened: 12 of 90 unlocked and 56 of 643 points along the top of the bottom screen, then its achievements with their pictures: Roy Rolled Back and First Fortune unlocked in green, Off the Beaten Path locked in grey, the first one selected" width="400"> |
+| <img src="assets/screenshots/app.png" alt="The app's Home tab with New Super Mario Bros. 2 chosen in the row of recently played games over the game's art, between Mario Kart 7 and Ocarina of Time 3D, with an All 3 tile at the end of the row and the Home, Library and Store tabs at the top, and on the bottom screen its progress: 12 of 90 achievements, 56 of 643 points, the three latest unlocks with their pictures, and totals for all games" width="400"> | <img src="assets/screenshots/achievements.png" alt="New Super Mario Bros. 2 opened: 12 of 90 unlocked and 56 of 643 points along the top of the bottom screen, then its achievements with their pictures: Roy Rolled Back and First Fortune unlocked in green, Off the Beaten Path locked in grey, the first one selected" width="400"> |
 
 ## Supported games
 
@@ -39,19 +39,27 @@ Since version 1.4.0, the app updates itself. When a new release is out, it offer
 
 | In the app | |
 |---|---|
-| Left / Right | Choose a game; the store is the last tile in the row |
-| A | Open the game's achievements, or the store |
+| L / R | Switch between the Home, Library and Store tabs |
+| Left / Right | Choose a game on Home: the seven you played last, then **All**, which opens the Library |
+| A | Open the game's achievements |
 | B | Go back |
 | Up / Down | Select an achievement (the list scrolls to keep it on screen) |
 | Drag the touch screen | Scroll achievements |
 | A, or tap an achievement | Show it in full: the whole name and description, and for one done in parts, which parts are done (B or a tap goes back, Up/Down show the next ones) |
-| L / R | Jump a page |
+| L / R, in a list | Jump a page |
 | X | Settings: the tracker, starting it with the console, patched games, the in-game menu buttons, screenshots, the theme and the sounds |
-| Y | Share the open game's progress (A saves the image to the SD card, B goes back) |
+| Y | Share the open game's progress (A saves the image to the SD card, B goes back); in the Library, search your games |
+| SELECT | In the Library: sort and filter your games |
 | 3D slider | Depth on the top screen: the game's art sits behind the screen and the selected game comes forward |
 | START | Exit |
 
 The prompts in the bottom corners of the touch screen, like **B: Back** and **A: Open**, can be tapped too. While you choose a game, the bottom screen shows how far you are in it: achievements, points, your three latest unlocks, and totals for all your games.
+
+**Home, Library and Store:** the app has three tabs, and L and R switch between them. **Home** shows the seven games you played last, the newest first, and an **All** tile that opens the Library. The **Library** has every game with achievements, as a grid of icons with how far you are in each, and the top screen shows the highlighted one. Move with the D-pad and press A to open a game, or tap it and tap it again. Press Y (or tap the search field) to search your games by name with the keyboard, and B to clear the search. Press SELECT (or tap the button beside the search field) to sort them by when you last played them, by name, by how complete they are or by points, and to show all of them or only the ones in progress, not started or completed. The **Store** is the third tab: see [Play Coins and the store](#play-coins-and-the-store).
+
+| The Library (R) | Sort and filter (SELECT) |
+|---|---|
+| <img src="assets/screenshots/library.png" alt="The Library tab: Mario Kart 7 highlighted, its icon, achievements, points and when it was last played on the top screen, and on the bottom screen a search field, a Recent sort button, and the three games as a grid of icons with progress bars" width="400"> | <img src="assets/screenshots/library-sort.png" alt="Sort and filter in the Library: sort by Recently played (chosen), Name, Most complete, Least complete or Most points, and show All games (chosen), In progress, Not started or Completed" width="400"> |
 
 <img src="assets/screenshots/details-app.png" alt="One achievement in full: Top Marks, locked, 10 points, 4 of 90, with its description and its parts: 5 of World 1's 7 Goal Pole tops grabbed, the done ones in green, and B: Back in the corner" width="400">
 
@@ -77,7 +85,7 @@ Press X for the settings. **Tracker** turns the tracker on or off, **Start with 
 
 **Sounds** chooses how the app sounds as you move around and open things, and what you hear in games when a banner shows or you use the list: **Air** (the default: soft pops and airy whooshes), **Felt** (muted wooden taps), **Glass** (soft bell tones), **String** (plucked guitar strings) or **Chip** (square waves like an old handheld), or **Off**. Press A on it, pick one and you hear it straight away. Sounds need the 3DS's DSP firmware, `/3ds/dspfirm.cdc` on the SD card, which most setups already have (the DSP1 app makes it). Without it the app stays silent and the setting tells you the file is missing; games still play the sounds, since they don't need it.
 
-**Theme** opens the list of themes: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store. The banners and the list in games take on the theme's look too.
+**Theme** opens the list of themes, with a picture of the highlighted one on the top screen: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store. The banners and the list in games take on the theme's look too.
 
 | Settings (X) | Choosing a theme |
 |---|---|
@@ -93,13 +101,13 @@ If your 3DS ever doesn't get to the HOME Menu with it on, turn it on again: the 
 
 Achievements earn Play Coins: 5 for every 25 points. When you open the app, it adds the coins you've earned to your 3DS's own Play Coins, the ones StreetPass Mii Plaza and other games spend. Points you earned before Play Coins were added count too. The system holds at most 300; coins past that are kept and added once you've spent some.
 
-Spend them in the store, the last tile in the row of games. Highlight it to see your Play Coins, press A to see what's for sale, then A again to buy the selected item. A theme you buy appears in the settings' theme list. New things for the store arrive with achievement downloads, without an app update, and what you've bought is kept in `/achievements/purchases.txt` on your SD card.
+Spend them in the **Store**, the third tab (press R twice from Home). It lists what's for sale with your Play Coins at the top, and the top screen shows the selected item, a picture of it for a theme. Up/Down choose an item and A buys it. A theme you buy appears in the settings' theme list. New things for the store arrive with achievement downloads, without an app update, and what you've bought is kept in `/achievements/purchases.txt` on your SD card.
 
 Some items are rewards for finishing games: unlocking every achievement in a certain game, in any game, or in a number of games. Until then they show as **Locked**, with what unlocks them, and pressing A shows how far along you are. Once unlocked they cost what the store says, often nothing.
 
-| The store | Buying (A) |
+| The Store tab | Buying (A) |
 |---|---|
-| <img src="assets/screenshots/store.png" alt="The store selected at the end of the row, with 135 Play Coins, and on the bottom screen its items: the DS and GameCube themes for 100 Play Coins each" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
+| <img src="assets/screenshots/store.png" alt="The Store tab: the DS theme selected, with a picture of it, its price and what it looks like on the top screen, and on the bottom screen 135 Play Coins and the DS, GameCube and Star Chart themes for 100 Play Coins each" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
 
 ## Reporting a bug
 
