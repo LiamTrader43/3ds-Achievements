@@ -217,13 +217,16 @@ $(DEPSDIR):
 endif
 
 #---------------------------------------------------------------------------------
-# make cia: the app as a CIA with the logo's banner and icon (app/cia, from tools/cia_art.py).
+# make cia: the app as a CIA with its 3D HOME Menu banner (app/cia/banner.cgfx: the trophy on its
+# tile, which the HOME Menu turns; the SMDH's extendedbanner flag makes it use the 3D scene), the
+# banner sound and the icon (app/cia, tools/cia_art.py; cia/banner.png is the old flat banner, unused).
 # Its title version is VERSION (tools/cia_version.py): the 3DS won't install a CIA over the
 # same title at the same version, so the app couldn't update itself as a CIA without it.
 #---------------------------------------------------------------------------------
 cia: all
-	@bannertool makebanner -i cia/banner.png -a cia/banner.wav -o $(BUILD)/banner.bnr
-	@bannertool makesmdh -s "3DS Achievements" -l "3DS Achievements" -p "LiamTrader43" -i cia/icon.png -o $(BUILD)/cia.smdh
+	@bannertool makebanner -ci cia/banner.cgfx -a cia/banner.wav -o $(BUILD)/banner.bnr
+	@bannertool makesmdh -s "3DS Achievements" -l "3DS Achievements" -p "LiamTrader43" -i cia/icon.png \
+		-f visible,allow3d,recordusage,extendedbanner -o $(BUILD)/cia.smdh
 	@makerom -f cia -o $(TARGET).cia -elf $(TARGET).elf -rsf cia/cia.rsf -icon $(BUILD)/cia.smdh \
 		-banner $(BUILD)/banner.bnr -target t -exefslogo
 	@python3 ../tools/cia_version.py $(TARGET).cia $(VERSION)

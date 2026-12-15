@@ -2,9 +2,10 @@
 
     python tools/cia_art.py
 
-Writes app/cia/banner.png (256x128), app/cia/icon.png (48x48) and app/cia/banner.wav (the start
-of assets/hammer_on_lick.wav, in stereo and under 3 seconds, which a HOME Menu banner needs).
-Run from the repo root. Needs Pillow.
+Writes app/cia/banner.png (256x128) and app/cia/banner.wav (the start of assets/hammer_on_lick.wav,
+in stereo and under 3 seconds, which a HOME Menu banner needs). Run from the repo root. Needs Pillow.
+Since 2026-12-15 the CIA uses the 3D banner app/cia/banner.cgfx instead of banner.png, and its icon
+app/cia/icon.png comes from tools/app_icons.py (matching that banner), so this no longer writes it.
 """
 import array
 import os
@@ -16,7 +17,6 @@ LOGO = "assets/3ds-achievements-logo.png"
 SOUND = "assets/hammer_on_lick.wav"
 OUT = os.path.join("app", "cia")
 BANNER_MARGIN = 14
-ICON_MARGIN = 2
 SOUND_SECONDS = 2.9
 SOUND_FADE_SECONDS = 0.6
 
@@ -60,7 +60,6 @@ def main():
     logo = logo.crop(logo.getchannel("A").getbbox())
     os.makedirs(OUT, exist_ok=True)
     on_black(logo, 256, 128, BANNER_MARGIN).save(os.path.join(OUT, "banner.png"))
-    on_black(logo, 48, 48, ICON_MARGIN).save(os.path.join(OUT, "icon.png"))
     banner_sound(SOUND, os.path.join(OUT, "banner.wav"))
     print("wrote", OUT)
 
