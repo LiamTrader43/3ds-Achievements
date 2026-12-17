@@ -155,6 +155,7 @@ AccessControlInfo:
     - nwm::EXT
     - nwm::UDS
     - pm:app
+    - ptm:play
     - ptm:sysm
     - ptm:u
     - pxi:dev

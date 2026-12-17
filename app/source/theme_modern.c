@@ -751,7 +751,19 @@ static void DrawStats(int game, bool loaded)
     {
         const Game *g = &g_games[game];
         bool complete = g->total > 0 && g->unlocked == g->total;
-        Ui_Ellipsize(text, sizeof(text), g->title, BOTTOM_WIDTH - 2 * MARGIN);
+        // Its name, and how long it's been played at the right (when the 3DS's play log says).
+        char played[32];
+        int  nameW = BOTTOM_WIDTH - 2 * MARGIN;
+        Ui_PlayTime(game, played, sizeof(played));
+        if (played[0] != '\0')
+        {
+            char line[48];
+            snprintf(line, sizeof(line), "%s played", played);
+            int lineW = Draw_TextWidth(line, 1);
+            Draw_Text(GFX_BOTTOM, BOTTOM_WIDTH - MARGIN - lineW, 6, 1, GREY, line, 0);
+            nameW -= lineW + 12;
+        }
+        Ui_Ellipsize(text, sizeof(text), g->title, nameW);
         Draw_Text(GFX_BOTTOM, MARGIN, 6, 1, WHITE, text, 0);
         DrawStat(28, "Achievements", g->unlocked, g->total, complete ? GREEN : WHITE, complete ? GOLD : GREEN);
         DrawStat(60, "Points", g->earned, g->points, GOLD, GOLD);
@@ -1165,6 +1177,9 @@ static void DrawLibraryTop(int game, int heroLevel)
     DrawTopStat(y + 28, "Points", text, GOLD, g->earned, g->points, GOLD);
     Ui_LastPlayed(game, text, sizeof(text));
     DrawTopStat(y + 56, "Last played", text, WHITE, 0, -1, WHITE);
+    Ui_PlayTime(game, text, sizeof(text));
+    if (text[0] != '\0')
+        DrawTopStat(y + 74, "Play time", text, WHITE, 0, -1, WHITE);
 }
 
 // A magnifying glass with its top left at x, y.

@@ -53,9 +53,11 @@ Since version 1.4.0, the app updates itself. When a new release is out, it offer
 | 3D slider | Depth on the top screen: the game's art sits behind the screen and the selected game comes forward |
 | START | Exit |
 
-The prompts in the bottom corners of the touch screen, like **B: Back** and **A: Open**, can be tapped too. While you choose a game, the bottom screen shows how far you are in it: achievements, points, your three latest unlocks, and totals for all your games.
+The prompts in the bottom corners of the touch screen, like **B: Back** and **A: Open**, can be tapped too. While you choose a game, the bottom screen shows how far you are in it: achievements, points, how long you've played it, your latest unlocks, and totals for all your games.
 
 **Home, Library and Store:** the app has three tabs, and L and R switch between them. **Home** shows the seven games you played last, the newest first, and an **All** tile that opens the Library. The **Library** has every game with achievements, as a grid of icons with how far you are in each, and the top screen shows the highlighted one. Move with the D-pad and press A to open a game, or tap it and tap it again. Press Y (or tap the search field) to search your games by name with the keyboard, and B to clear the search. Press SELECT (or tap the button beside the search field) to sort them by when you last played them, by name, by how complete they are or by points, and to show all of them or only the ones in progress, not started or completed. The **Store** is the third tab: see [Play Coins and the store](#play-coins-and-the-store).
+
+**Play time:** the app shows how long you've played each game, from the 3DS's own play log, the one the Activity Log counts from. A game counts while it's on screen: not while it waits behind the HOME Menu, and not while the console sleeps. The log only keeps its latest events (years of play for most people), so the app keeps what it has counted in `/achievements/playtime.txt` and adds to it each time it opens. Play from before the oldest event the log still had the first time you opened the app isn't known, so a game you've had for a long time can show less than the Activity Log. Other regions of a game add up with it.
 
 | The Library (R) | Sort and filter (SELECT) |
 |---|---|
@@ -111,7 +113,7 @@ Some items are rewards for finishing games: unlocking every achievement in a cer
 
 ## Reporting a bug
 
-Open an [issue](https://github.com/LiamTrader43/3ds-Achievements/issues) or post in the bug report forum on [Discord](https://discord.gg/MWZKkPytYc), and **attach `/achievements/tracker.log` from your SD card**. The tracker writes it as you play: which games started, every unlock, and whether it could read the game's memory. It's usually the only way to tell what went wrong. For download problems, attach `/achievements/update.log` too, `/achievements/theme.log` if a theme won't load, and `/achievements/autostart.log` for **Start with the console**. None of these contain personal information, only game titles, unlocks and technical details. For sharing problems, attach `/achievements/share.log`; besides technical details, it lists your 3DS's and phone's addresses on your home network.
+Open an [issue](https://github.com/LiamTrader43/3ds-Achievements/issues) or post in the bug report forum on [Discord](https://discord.gg/MWZKkPytYc), and **attach `/achievements/tracker.log` from your SD card**. The tracker writes it as you play: which games started, every unlock, and whether it could read the game's memory. It's usually the only way to tell what went wrong. For download problems, attach `/achievements/update.log` too, `/achievements/theme.log` if a theme won't load, `/achievements/autostart.log` for **Start with the console**, and `/achievements/playtime.log` if a play time looks wrong. None of these contain personal information, only game titles, unlocks and technical details. For sharing problems, attach `/achievements/share.log`; besides technical details, it lists your 3DS's and phone's addresses on your home network.
 
 In the issue, include:
 

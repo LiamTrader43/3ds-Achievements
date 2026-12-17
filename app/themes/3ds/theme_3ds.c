@@ -451,8 +451,11 @@ static void DrawGame(const Game *g, int number, int count, int game)
 
     // Its name, large (on two lines if it needs them), then the unlocks, a bar, the points and
     // when it was last played, all centred beside the icon.
+    char played[32] = "";
+    if (game >= 0)
+        Ui_PlayTime(game, played, sizeof(played));
     int nameW = EvenWidth(g->title, 2, INFO_W), nameH = WrappedLines(g->title, 2, nameW, 2, NULL) * 2 * LINE_H + 14;
-    int y = PanelCentre(nameH + (game >= 0 ? 80 : 58)) + 2;
+    int y = PanelCentre(nameH + (game < 0 ? 58 : played[0] == '\0' ? 80 : 100)) + 2;
     Ui_DrawWrappedScaled(GFX_TOP, INFO_X, y, nameW, 2 * LINE_H, 2, TITLE, g->title, 2);
     y += nameH;
 
@@ -470,6 +473,11 @@ static void DrawGame(const Game *g, int number, int count, int game)
         Ui_LastPlayed(game, when, sizeof(when));
         snprintf(text, sizeof(text), "Last played: %s", when);
         Draw_Text(GFX_TOP, INFO_X, y + 64, 1, SOFT, text, 0);
+        if (played[0] != '\0')
+        {
+            snprintf(text, sizeof(text), "Play time: %s", played);
+            Draw_Text(GFX_TOP, INFO_X, y + 84, 1, SOFT, text, 0);
+        }
     }
 
     // Which game this is, like a page number.
@@ -767,17 +775,26 @@ static void DrawStats(int game, bool loaded)
 
     CentredText(GFX_BOTTOM, LIST_TITLE_Y, 1, TITLE, "Stats");
     Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
+
+    // Its unlocks and points, how long it's been played when the 3DS's play log says, then the
+    // latest unlocks, newest first (two of them under the play time: three don't fit).
     DrawStat(LIST_PANEL_Y + 8, "Achievements", g->unlocked, g->total);
     DrawStat(LIST_PANEL_Y + 42, "Points", g->earned, g->points);
-
-    // The latest unlocks, newest first.
-    int y = LIST_PANEL_Y + 78;
+    char played[32];
+    Ui_PlayTime(game, played, sizeof(played));
+    bool time = played[0] != '\0';
+    if (time)
+    {
+        Draw_Text(GFX_BOTTOM, x, LIST_PANEL_Y + 76, 1, TEXT, "Play time", 0);
+        Draw_Text(GFX_BOTTOM, x + w - Draw_TextWidth(played, 1), LIST_PANEL_Y + 76, 1, TITLE, played, 0);
+    }
+    int y = LIST_PANEL_Y + (time ? 96 : 78), recent = time && g_recentCount > 2 ? 2 : g_recentCount;
     Draw_Text(GFX_BOTTOM, x, y, 1, SOFT, "Recently unlocked", 0);
     if (!loaded)
         Draw_Text(GFX_BOTTOM, x, y + 18, 1, SOFT, "Loading...", 0);
     else if (g_recentCount == 0)
         Draw_Text(GFX_BOTTOM, x, y + 18, 1, SOFT, "None yet.", 0);
-    for (int k = 0; loaded && k < g_recentCount; k++)
+    for (int k = 0; loaded && k < recent; k++)
     {
         int i = g_recent[k], ry = y + 17 + 21 * k;
         Draw_TrophyScaled(GFX_BOTTOM, x, ry, 18, Ui_AchievementIcon(i, true));

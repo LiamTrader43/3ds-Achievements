@@ -40,6 +40,10 @@ int     Games_MoveOldFolders(void);
 // title.smdh; a folder without one gets the installed release's (the game's own first).
 int     Games_Scan(Game *games, int capacity);
 
+// The game folder a title belongs to: the game whose release it is (the last Games_Scan's), else
+// the title itself.
+u64     Games_FolderOf(u64 titleId);
+
 // When the game was last played (played.h: seconds since 1970 by the 3DS's clock), from its
 // played.txt (the tracker writes it when the game starts), else when its progress.txt last changed
 // (its latest unlock); 0 if neither says.

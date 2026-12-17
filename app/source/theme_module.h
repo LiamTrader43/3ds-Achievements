@@ -177,6 +177,9 @@ extern const ThemeApi *theme_api;
 #define Ui_DrawStorePreview     (theme_api->Ui_DrawStorePreview)
 #define Ui_DrawThemePreview     (theme_api->Ui_DrawThemePreview)
 #endif
+#if THEME_MODULE_API >= 13
+#define Ui_PlayTime             (theme_api->Ui_PlayTime)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

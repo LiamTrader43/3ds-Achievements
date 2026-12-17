@@ -159,6 +159,15 @@ extern u64          g_lastPlayed[MAX_GAMES];
 // As a theme shows it: "Today", "Yesterday", "3 days ago", "Mar 4", "Mar 4, 2025", or "Not yet".
 void        Ui_LastPlayed(int game, char *out, size_t size);
 
+// How long each game (g_games) has been played, in minutes, from the 3DS's play log (playtime.h;
+// its releases added up), in g_games' order; PLAY_MINUTES_UNKNOWN when the log couldn't be read.
+// Its last time in front counts for g_lastPlayed too.
+#define PLAY_MINUTES_UNKNOWN    0xFFFFFFFFu
+extern u32          g_playMinutes[MAX_GAMES];
+// As a theme shows it (theme API 13): "12 h 30 min", "3 h", "45 min", "Under a minute", "None
+// yet"; "" when it isn't known (a theme leaves the line out).
+void        Ui_PlayTime(int game, char *out, size_t size);
+
 // Home: the HOME_GAMES most recently played games (positions 0.. Ui_HomeGames() - 1, the same as
 // their index in g_games), then a position for every game, which opens the Library: at the
 // theme's Theme.minPositions - 1 at least (empty positions before it). The store isn't in the
@@ -186,7 +195,8 @@ const char *Ui_ShowName(int show);                  // "All games"...
 extern bool         g_sortOpen;
 extern int          g_sortCursor;
 
-// (main.c) g_lastPlayed read and g_games sorted by it (after Games_Scan); the Library's list made
+// (main.c) g_lastPlayed and g_playMinutes read and g_games sorted (after Games_Scan; PlayTime_Update
+// first, once); the Library's list made
 // again (after a change to the games, the sort, the filter or the search); the search set from
 // the keyboard's text (UTF-8).
 void        Library_SortGames(void);

@@ -25,6 +25,7 @@
 #include "games.h"
 #include "hotkey.h"
 #include "overlay_make.h"
+#include "playtime.h"
 #include "preview.h"
 #include "share.h"
 #include "sound.h"
@@ -785,6 +786,7 @@ int main(int argc, char **argv)
 #else
     bool wanted = !Tracker_TurnedOff();
     Result startResult = wanted ? Tracker_Start() : 0;
+    PlayTime_Update();              // what the 3DS's play log has added since (before the games are sorted)
     g_gameCount = Games_Scan(g_games, MAX_GAMES);
     Library_SortGames();                            // most recently played first
     Library_Update();

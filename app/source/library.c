@@ -9,9 +9,12 @@
 #include "chars.h"
 #include "games.h"
 #include "played.h"
+#include "playtime.h"
 #include "ui.h"
 
 u64  g_lastPlayed[MAX_GAMES];
+u32  g_playMinutes[MAX_GAMES];
+static bool s_launched[MAX_GAMES];      // (in g_games' order: started at least once, by the log)
 int  g_library[MAX_GAMES];
 int  g_libraryCount;
 int  g_librarySelected;
@@ -32,26 +35,67 @@ static bool Plausible(u64 seconds)
 // order Games_Scan gave them: by title).
 void Library_SortGames(void)
 {
+    bool known = PlayTime_Known();
     for (int i = 0; i < g_gameCount; i++)
     {
         u64 t = Games_LastPlayed(g_games[i].titleId);
         g_lastPlayed[i] = Plausible(t) ? t : 0;
+        g_playMinutes[i] = known ? 0 : PLAY_MINUTES_UNKNOWN;
+        s_launched[i] = false;
+    }
+    // The play log's times, each release's added to its game.
+    for (int k = 0; known && k < PlayTime_Count(); k++)
+    {
+        u64 titleId, folder;
+        u32 minutes, launches, last;
+        PlayTime_At(k, &titleId, &minutes, &launches, &last);
+        folder = Games_FolderOf(titleId);
+        for (int i = 0; i < g_gameCount; i++)
+            if (g_games[i].titleId == folder)
+            {
+                g_playMinutes[i] += minutes;
+                s_launched[i] |= launches > 0;
+                u64 t = last != 0 ? PLAYTIME_SECONDS(last) : 0;
+                if (Plausible(t) && t > g_lastPlayed[i])
+                    g_lastPlayed[i] = t;
+            }
     }
     // Insertion sort: stable, and there are only MAX_GAMES of them.
     for (int i = 1; i < g_gameCount; i++)
     {
         Game game = g_games[i];
         u64  t = g_lastPlayed[i];
+        u32  minutes = g_playMinutes[i];
+        bool launched = s_launched[i];
         int  j = i;
         while (j > 0 && g_lastPlayed[j - 1] < t)
         {
             g_games[j] = g_games[j - 1];
             g_lastPlayed[j] = g_lastPlayed[j - 1];
+            g_playMinutes[j] = g_playMinutes[j - 1];
+            s_launched[j] = s_launched[j - 1];
             j--;
         }
         g_games[j] = game;
         g_lastPlayed[j] = t;
+        g_playMinutes[j] = minutes;
+        s_launched[j] = launched;
     }
+}
+
+void Ui_PlayTime(int game, char *out, size_t size)
+{
+    u32 minutes = game >= 0 && game < g_gameCount ? g_playMinutes[game] : PLAY_MINUTES_UNKNOWN;
+    if (minutes == PLAY_MINUTES_UNKNOWN)
+        snprintf(out, size, "%s", "");
+    else if (minutes == 0)
+        snprintf(out, size, "%s", s_launched[game] ? "Under a minute" : "None yet");
+    else if (minutes < 60)
+        snprintf(out, size, "%lu min", (unsigned long)minutes);
+    else if (minutes % 60 == 0)
+        snprintf(out, size, "%lu h", (unsigned long)(minutes / 60));
+    else
+        snprintf(out, size, "%lu h %lu min", (unsigned long)(minutes / 60), (unsigned long)(minutes % 60));
 }
 
 void Ui_LastPlayed(int game, char *out, size_t size)

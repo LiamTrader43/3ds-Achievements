@@ -354,12 +354,24 @@ void Games_FreeIcons(GameIcons *icons)
     memset(icons, 0, sizeof(*icons));
 }
 
+// The other releases the last scan found (every one, also past the MAX_RELEASES a Game keeps).
+static u64 s_releaseIds[MAX_GAMES], s_releaseGames[MAX_GAMES];
+static int s_releases;
+
+u64 Games_FolderOf(u64 titleId)
+{
+    for (int r = 0; r < s_releases; r++)
+        if (s_releaseIds[r] == titleId)
+            return s_releaseGames[r];
+    return titleId;
+}
+
 int Games_Scan(Game *games, int capacity)
 {
     static u8 smdh[SMDH_SIZE];
     int count = 0;
 
-    static u64 releaseIds[MAX_GAMES], releaseGames[MAX_GAMES];
+    u64 *releaseIds = s_releaseIds, *releaseGames = s_releaseGames;
     static bool named[MAX_GAMES];               // the definitions' "@title" is in its title already
     int releases = 0;
 
@@ -439,6 +451,7 @@ int Games_Scan(Game *games, int capacity)
             snprintf(g->title, sizeof(g->title), "%016llX", (unsigned long long)g->titleId);
     }
 
+    s_releases = releases;
     qsort(games, count, sizeof(Game), CompareGames);
     return count;
 }
