@@ -5,7 +5,8 @@
 // bottom edge. The share screen: the image framed on the top screen, the QR code in a panel.
 // The colours were measured from screenshots of System Settings.
 //
-// An add-on (theme_api.h): built on its own into 3ds.theme, not into the app.
+// Comes with the app (Makefile BUILTIN_THEMES), but written like an add-on (theme_api.h), so it
+// can also be built as one: make themes/3ds.theme.
 #include "theme.h"
 
 #include <stdio.h>
@@ -782,13 +783,13 @@ static void DrawStats(int game, bool loaded)
     DrawStat(LIST_PANEL_Y + 42, "Points", g->earned, g->points);
     char played[32];
     Ui_PlayTime(game, played, sizeof(played));
-    bool time = played[0] != '\0';
-    if (time)
+    bool known = played[0] != '\0';
+    if (known)
     {
         Draw_Text(GFX_BOTTOM, x, LIST_PANEL_Y + 76, 1, TEXT, "Play time", 0);
         Draw_Text(GFX_BOTTOM, x + w - Draw_TextWidth(played, 1), LIST_PANEL_Y + 76, 1, TITLE, played, 0);
     }
-    int y = LIST_PANEL_Y + (time ? 96 : 78), recent = time && g_recentCount > 2 ? 2 : g_recentCount;
+    int y = LIST_PANEL_Y + (known ? 96 : 78), recent = known && g_recentCount > 2 ? 2 : g_recentCount;
     Draw_Text(GFX_BOTTOM, x, y, 1, SOFT, "Recently unlocked", 0);
     if (!loaded)
         Draw_Text(GFX_BOTTOM, x, y + 18, 1, SOFT, "Loading...", 0);

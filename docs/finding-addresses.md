@@ -2,6 +2,8 @@
 
 This guide is for anyone who wants to write achievements for a game that 3DS Achievements doesn't support yet. You don't need to be a programmer, but you'll be reading hex numbers and typing a few commands. Be patient: the first address in a new game can take an evening. After that it goes much faster, because most of what you learn about a game's memory helps with the next achievement.
 
+The easiest way to do most of this is **[CTR Memory Engine](https://github.com/LiamTrader43/CTR-Memory-Engine)**, a free Windows tool made for writing these achievements. It looks inside a game running in Azahar and shows its memory by the addresses the 3DS itself uses, the same ones definitions are written with. Searching memory, comparing saves, finding pointers and writing the lines all happen in one window, so you don't need Cheat Engine, gdb, HxD or Python. Each step below says how to do it with CTR Memory Engine first, then the way with the other tools, for when you're not on Windows or need something it doesn't do.
+
 At the end you'll have a `definitions.txt` like the ones in [`achievements/`](https://github.com/LiamTrader43/3ds-Achievements/tree/main/achievements), tested on your own 3DS and ready to send in.
 
 1. [How the tracker sees a game](#1-how-the-tracker-sees-a-game)
@@ -60,6 +62,10 @@ All of these are free.
 
 - **A 3DS with Luma3DS and 3DS Achievements installed**, for the final test. The tracker only runs on a real console, not in an emulator.
 - **Your own copy of the game**, dumped from your console, and **[Azahar](https://azahar-emu.org/)**, a 3DS emulator for your PC. Searching memory is much easier in an emulator, and the addresses found in Azahar have matched the real console so far. [3ds.hacks.guide](https://3ds.hacks.guide/) explains how to dump your games and cartridges with GodMode9.
+- **[CTR Memory Engine](https://github.com/LiamTrader43/CTR-Memory-Engine)** (Windows 10 or 11, 64-bit), to search and read the game's memory. Download `CTR-Memory-Engine.exe` from its [Releases](https://github.com/LiamTrader43/CTR-Memory-Engine/releases) page and put it in a folder of its own: there's nothing to install, and it keeps its watch lists and save copies next to itself. Start Azahar, load your game, then open CTR Memory Engine: the badge at the top right turns green and shows the game's name. Its built-in **Guide** has the steps for each way of finding an address. Windows may warn you the first time you open it, because the program isn't signed: choose **More info**, then **Run anyway**.
+
+Without CTR Memory Engine, or to go further than it does, you'll need these instead:
+
 - **[Cheat Engine](https://www.cheatengine.org/)** (Windows), to search Azahar's memory for numbers. Its installer offers extra software; decline it.
 - **[HxD](https://mh-nexus.de/en/hxd/)**, a hex editor, to compare save files and search memory dumps.
 - **gdb**, to read memory at the addresses the 3DS uses. It comes with [devkitPro](https://devkitpro.org/): install devkitARM, and the program is called `arm-none-eabi-gdb`. On Linux, `gdb-multiarch` works too.
@@ -98,6 +104,8 @@ Someone may already have found what you need. A few minutes of searching can sav
 Whatever you find, check it yourself ([section 10](#10-make-sure-an-address-is-reliable)). Something written for another region or version won't match yours.
 
 ## 5. Reading 3DS memory with gdb
+
+**With CTR Memory Engine, you can skip this section.** Every address it shows is already a 3DS address, and **Browse memory** shows the memory at any address while the game runs, with bytes lighting up as they change. Leave Azahar's GDB stub off while you use it: with the stub on, a game doesn't start until gdb connects.
 
 Cheat Engine ([section 7](#7-way-2-numbers-you-can-see)) shows where a value sits in your PC's memory, and that's a different address from the one the 3DS uses. Azahar has a debugger connection, a "GDB stub", that reads memory at real 3DS addresses. You'll use it to look at values, dump memory to files and check addresses.
 
@@ -159,6 +167,17 @@ Luma's Rosalina menu on the 3DS (L + Down + Select) also has a debugger that gdb
 
 Most games keep a copy of the save file in memory, laid out exactly like the file. Find that copy and every value in the save gets an address: **the copy's address + the value's position in the file**. Most of Ocarina of Time 3D was done this way: its save copy is at `0x00587958`, so the maximum health, at position `0x42` in the save file, is at `0x0058799A`.
 
+### With CTR Memory Engine
+
+1. Open CTR Memory Engine before you play, and leave it open. It keeps a copy of the game's save every time the game saves.
+2. Save in the game. Then do the thing (get the item, beat the level), and save again.
+3. In **Compare saves**, pick the copy from before the thing as **Before** and the one after it as **After**. It lists every byte that changed, with its old and new values and which bits went on or off.
+4. Press **Find in memory** on a changed byte. It finds the save's copy in the game's memory and gives that byte's 3DS address.
+
+Some bytes change on every save (a checksum, the date, the play time), so save once more without doing anything new and compare those two copies, to know which ones they are. If **Find in memory** says the byte isn't in memory, the game keeps its save in another form there, or not at all: search for the value instead ([section 7](#7-way-2-numbers-you-can-see)). Then read [Two things to check](#two-things-to-check) below.
+
+Without CTR Memory Engine, it takes two steps.
+
 ### Find what changes in the save
 
 1. In Azahar, right-click the game and choose **Open Save Data Location**. That folder holds the save files.
@@ -184,12 +203,25 @@ Now every position you found in the save file gives you an address.
 
 ### Two things to check
 
-- **When does the copy change?** Some games update it the moment something happens, others only when they save. Look at the address with gdb before and after the event, without saving. If it only changes when the game saves, the achievement unlocks at the next save. That's often fine, but if the game also keeps the value somewhere that updates right away, use that instead.
+- **When does the copy change?** Some games update it the moment something happens, others only when they save. Watch the address in CTR Memory Engine (or look at it with gdb) before and after the event, without saving. If it only changes when the game saves, the achievement unlocks at the next save. That's often fine, but if the game also keeps the value somewhere that updates right away, use that instead.
 - **What's in the copy before a file is loaded?** At the title screen or the file select, it can hold a demo save, an empty file or the last file played. Ocarina of Time 3D loads a debug save on its title screen with almost every item, and without a guard, nearly everything would unlock there. [Section 11](#guards-dont-unlock-on-the-title-screen) shows how to guard against this.
 
 ## 7. Way 2: numbers you can see
 
-For coins, lives, ammo or anything else shown as a number:
+For coins, lives, ammo or anything else shown as a number.
+
+### With CTR Memory Engine
+
+1. Start the game in Azahar, load a save, and open CTR Memory Engine.
+2. In **Search memory**, choose **Equals**, type the number you see (say 37 coins), and press **First scan**. Try 1 byte for small numbers, 2 or 4 bytes for bigger ones.
+3. Change the number in the game (pick up a coin), type the new number, and press **Next scan**. Repeat until only a few addresses are left.
+4. Add them to the watch list and check that they follow the game as the number changes.
+
+If the number on screen isn't the number in memory (hearts, timers and percentages often aren't), start with **Unknown (compare later)**, then keep the ones that **Went up**, **Went down** or stayed **Unchanged** as it goes up, down or stays the same.
+
+The addresses it finds are already 3DS addresses, so there's nothing to convert.
+
+### With Cheat Engine
 
 1. Start the game in Azahar and load a save.
 2. Open Cheat Engine, click the computer icon at the top left, and choose `azahar.exe`.
@@ -216,6 +248,17 @@ If the bytes turn up in more than one place, use a longer stretch.
 ## 8. Way 3: hidden flags
 
 For things with no number on screen, like a boss defeated, a door opened or an item collected, compare memory from before and after.
+
+### With CTR Memory Engine
+
+1. Get to just before the event. In **Search memory**, choose **Unknown (compare later)**, 1 byte, and press **First scan**.
+2. Move around or wait a little, and keep the ones that stayed **Unchanged**. Do this a few times.
+3. Do the event, and keep the ones that **Changed**.
+4. Keep the **Unchanged** ones a few more times while nothing happens. Watch what's left.
+
+Flags often share a byte with other flags, so look for single bits: a byte going `00 → 04` or `21 → 25` is one bit turning on. If you saved before and after, **Compare saves** ([section 6](#6-way-1-saved-progress)) is often quicker, because most permanent flags end up in the save.
+
+### With memory dumps
 
 1. Get to just before the event. Take a dump of each area, numbered 0. Move around or wait a little, and take another set, numbered 1.
 2. Do the event. Take two more sets, numbered 2 and 3, again in different spots.
@@ -251,6 +294,18 @@ Something on a heap can be somewhere else next time: after a restart, in another
 
 Ocarina of Time 3D's game state (current level, enemy lists and more) is usually at `0x0871E840`, but at `0x0874A5F0` on the first launch. The current level number is `0x104` bytes into it. The game keeps a pointer to the game state at `0x0058B2E0`, so the definitions read "the 2 bytes at `0x104` past wherever `0x0058B2E0` points".
 
+When the thing isn't loaded, the pointer is often 0 and reading through it gives 0, which is one more reason never to let 0 mean "done". [Section 11](#pointers) shows how to write a pointer in a definition.
+
+### With CTR Memory Engine
+
+1. Add the value's address to the watch list and press its link button, then **Find pointer chains**. **Levels** is how many pointers a chain may go through, and **Largest offset** how far past where a pointer points the value may be. 2 levels and `0x2000` are a good start.
+2. Restart the game (or load another save), find the value's new address the same way as before, and type it under **Narrow down**: **Keep those leading here** drops the chains that don't lead there any more. Repeat until a few are left.
+3. Watch one of them. A chain written like `[0x006673C8] + 0x1E70` starts at a pointer in the game's own data and goes `0x1E70` bytes past where it points. The watch list follows it live, and its definitions line ([section 11](#11-writing-the-lines)) follows the pointers too.
+
+If no chains lead there, try more levels or a larger offset. An address below `0x08000000` doesn't need a pointer.
+
+### With memory dumps
+
 To find a pointer:
 
 1. Find your value's address in two runs where it moved. Say it's at `0x0871E944` in one and `0x0874A6F4` in the other.
@@ -272,8 +327,6 @@ To find a pointer:
 
 If every pointer it finds is itself on a heap, run it again for that pointer's location to find a pointer to the pointer. That's a chain, and the tracker can follow those too. A cheat code line starting with `B` tells you the same thing: `B058B2E0 00000000` followed by `10000104 00000052` means "the 2 bytes at `0x104` past wherever `0x0058B2E0` points".
 
-When the thing isn't loaded, the pointer is often 0 and reading through it gives 0, which is one more reason never to let 0 mean "done". [Section 11](#pointers) shows how to write a pointer in a definition.
-
 ## 10. Make sure an address is reliable
 
 Before you write a line, check that the address still holds the right value:
@@ -284,6 +337,8 @@ Before you write a line, check that the address still holds the right value:
 - [ ] after visiting other areas and coming back
 - [ ] on the game's very first launch, before it has a save (in Azahar, move the game's save folder somewhere else for a moment, and put it back afterwards)
 - [ ] on your real 3DS ([section 12](#12-testing-on-your-3ds))
+
+CTR Memory Engine keeps a watch list for each game, so after a restart you can see at once whether each address still holds its value.
 
 If it fails any of these, the value is on a heap and moved. Look for a pointer ([section 9](#9-things-that-move-pointers)), or for the same value somewhere else.
 
@@ -310,6 +365,8 @@ BEAT_LEVEL_1  0x0812AC10  1     2         Off We Go | Beat the first level.
 - **size:** 1, 2 or 4 bytes.
 - **expected:** an exact value, like `2` or `0x1F`, or `>=` a value, for counters.
 - **name, description and points** are optional.
+
+CTR Memory Engine writes these for you: press **{ }** on an address in the watch list, give it an ID, a name, a description, points and the value that unlocks it, and copy the finished line into the file. For a watched pointer chain, it writes a condition line that follows the pointers ([Pointers](#pointers) below). Guards and challenges you still write yourself.
 
 Several lines with the same ID are alternatives: whichever matches first unlocks the achievement. Use this when a game keeps all its save files in memory at once and you have one address per file.
 
@@ -434,7 +491,7 @@ ALL_COURSES @parts World Tour | Win on all three courses. | 10
 
 To test without playing through everything, Luma's cheat menu (L + Down + Select → Cheats) can set values for you using Action Replay codes in `/cheats/<TitleID>.txt`. Afterwards, turn the cheats off and remove from `progress.txt` anything they unlocked.
 
-If a line never unlocks on the 3DS, check the address in Azahar with gdb in the same situation, and make sure the game's region and version are the ones you worked with.
+If a line never unlocks on the 3DS, check the address in Azahar in the same situation, with CTR Memory Engine or gdb, and make sure the game's region and version are the ones you worked with.
 
 ## 13. Other regions
 

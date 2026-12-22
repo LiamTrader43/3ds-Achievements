@@ -2,7 +2,7 @@
 
 Create `achievements/games/<TitleID>/definitions.txt` (on the SD card: `/achievements/games/<TitleID>/definitions.txt`), using the game's 16-digit title ID in uppercase. Lines starting with `#` are comments.
 
-New to finding addresses? [Finding memory addresses for 3DS achievements](finding-addresses.md) walks through it, from planning a list to testing it on your 3DS.
+New to finding addresses? [Finding memory addresses for 3DS achievements](finding-addresses.md) walks through it, from planning a list to testing it on your 3DS. [CTR Memory Engine](https://github.com/LiamTrader43/CTR-Memory-Engine), a free Windows tool, finds them in a game running in the Azahar emulator, by the same addresses these files use, and writes the lines for you.
 
 A simple line unlocks when an address holds a value:
 

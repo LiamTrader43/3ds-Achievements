@@ -87,7 +87,7 @@ Press X for the settings. **Tracker** turns the tracker on or off, **Start with 
 
 **Sounds** chooses how the app sounds as you move around and open things, and what you hear in games when a banner shows or you use the list: **Air** (the default: soft pops and airy whooshes), **Felt** (muted wooden taps), **Glass** (soft bell tones), **String** (plucked guitar strings) or **Chip** (square waves like an old handheld), or **Off**. Press A on it, pick one and you hear it straight away. Sounds need the 3DS's DSP firmware, `/3ds/dspfirm.cdc` on the SD card, which most setups already have (the DSP1 app makes it). Without it the app stays silent and the setting tells you the file is missing; games still play the sounds, since they don't need it.
 
-**Theme** opens the list of themes, with a picture of the highlighted one on the top screen: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store. The banners and the list in games take on the theme's look too.
+**Theme** opens the list of themes, with a picture of the highlighted one on the top screen: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store, and you can [make your own](docs/creating-themes.md). The banners and the list in games take on the theme's look too.
 
 | Settings (X) | Choosing a theme |
 |---|---|
@@ -127,7 +127,11 @@ You can delete `tracker.log` any time; the tracker starts a new one.
 
 ## Adding a game
 
-Anyone can add achievements for a game: they're plain text files in this repository, and players get them automatically once they're merged. [Adding a game](docs/adding-a-game.md) explains the format, and [Finding memory addresses for 3DS achievements](docs/finding-addresses.md) walks through finding the addresses, from planning a list to testing it on your 3DS.
+Anyone can add achievements for a game: they're plain text files in this repository, and players get them automatically once they're merged. [Adding a game](docs/adding-a-game.md) explains the format, and [Finding memory addresses for 3DS achievements](docs/finding-addresses.md) walks through finding the addresses, from planning a list to testing it on your 3DS. The easiest way to find them is [CTR Memory Engine](https://github.com/LiamTrader43/CTR-Memory-Engine), a free Windows tool made for this: it searches the memory of a game running in the [Azahar](https://azahar-emu.org/) emulator by the addresses the 3DS uses, compares saves, finds pointers, and turns what you find into lines for the definitions file.
+
+## Making a theme
+
+Themes are small add-ons for the app, each built from one C file. [Creating a theme](docs/creating-themes.md) explains how to make one, starting from a plain example you can restyle, and how to try it in the Azahar emulator or on your 3DS. The sources of all the themes, the store's included, are in `app/themes/`, except Modern's, which is `app/source/theme_modern.c`.
 
 ## Building
 
@@ -150,7 +154,7 @@ python tools/make_versions.py
 
 The app's sound effects are generated from code: `tools/sound_synth.js` makes them and `app/sounds.json` lists the sound sets the settings offer. The results, `app/data/sounds.bin` and `app/source/sounds.h`, are in the repository, so you only need [Node.js](https://nodejs.org/) to change them: edit `app/sounds.json`, then run `node tools/app_sounds.js`.
 
-What the store sells is listed in `achievements/store/items.txt`, next to the built themes it sells (the list's comments say how to add an item and what can unlock one). The app downloads them from there, so your own builds have the same store. The themes' sources aren't in this repository.
+What the store sells is listed in `achievements/store/items.txt`, next to the built themes it sells (the list's comments say how to add an item and what can unlock one). The app downloads them from there, so your own builds have the same store. `make -C app` builds the store's themes from `app/themes/` and copies them there again. With another version of the compiler they come out a little different, so leave those files out of a pull request that isn't about a theme.
 
 ## Credits
 

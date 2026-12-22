@@ -184,12 +184,12 @@ endif
 
 #---------------------------------------------------------------------------------
 # The store (source/store.h): what it sells is the repository's achievements/store/items.txt, and
-# each theme it lists is a themes/<id>/ add-on (built like the others; keep its source out of the
-# public repository). tools/store_build.py checks the list and copies each listed theme into
-# achievements/store/<id>.theme (STORE_OUT: commit them; the app downloads new and changed ones
-# from there) and, with the list, into the SD card layout (STORE_DIST) for the release zip, each
-# only written if it changed. "make" does it when every listed theme's source is here, "make
-# store" alone too.
+# each theme it lists is a themes/<id>/ add-on (built like the others). tools/store_build.py checks
+# the list and copies each listed theme into achievements/store/<id>.theme (STORE_OUT: commit them;
+# the app downloads new and changed ones from there) and, with the list, into the SD card layout
+# (STORE_DIST) for the release zip, each only written if it changed. "make" does it when every
+# listed theme's source is here, "make store" alone too. (Another compiler version makes other
+# files: docs/creating-themes.md.)
 #---------------------------------------------------------------------------------
 STORE_LIST	:=	../achievements/store/items.txt
 STORE_OUT	:=	../achievements/store
