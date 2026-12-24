@@ -97,6 +97,8 @@ Someone may already have found what you need. A few minutes of searching can sav
 
 **Randomizers, decompilations and modding communities.** If a game has a randomizer, a decompilation or a speedrunning community, its memory may be documented. Most of Ocarina of Time 3D's definitions came from the OoT3D randomizer's source code and a community RAM map.
 
+**Save editors.** A save editor for your game usually documents the save file's layout: which byte is which level, item or record. Find the save's copy in memory ([section 6](#6-way-1-saved-progress)), and that layout gives you an address for everything in it. Mario Kart 7's and New Super Mario Bros. 2's lists were mapped this way.
+
 **The original game.** Many 3DS games are remakes. If the original (N64, GameCube, DS...) has a set on [RetroAchievements](https://retroachievements.org/), you can base your list on it: the names and descriptions are already written, and its conditions tell you what kind of value to look for. The addresses always have to be found again for the 3DS version. Ocarina of Time 3D's 97 achievements are a port of the N64 set this way.
 
 **Wikis.** [The Cutting Room Floor](https://tcrf.net/) and [Data Crystal](https://datacrystal.tcrf.net/) sometimes list memory addresses.
@@ -477,8 +479,8 @@ ALL_COURSES @parts World Tour | Win on all three courses. | 10
 
 ### Limits
 
-- At most 256 lines per file (comments don't count), and the file must stay under 64 KB. Versions 2.0.2 and older read only the first 128 lines and 32 KB, and their updater doesn't download a bigger file.
-- A condition can be up to 1,023 characters, but the tracker has limited memory for conditions, so keep them as short as you can.
+- At most 256 lines per file, and the file must stay under 64 KB. Achievement lines and `@part` lines count; comments and the other `@` lines don't. Versions 2.0.2 and older read only the first 128 lines and 32 KB, and their updater doesn't download a bigger file.
+- A condition can be up to 4,095 characters (versions 2.0.2 and older skip a line longer than 1,023), but the tracker has limited memory for conditions, so keep them as short as you can. Pointer chains (`I:`) make conditions long fast: every address read through a chain repeats the whole chain in front of it.
 - Avoid `&` (bitwise AND) in conditions. Use the bit sizes `0xM` to `0xT` instead.
 
 ## 12. Testing on your 3DS
@@ -499,7 +501,7 @@ Another region of the same game shares its achievements and progress, so you don
 
 ## 14. Sending it in
 
-1. Fork the repository and add `achievements/games/<TitleID>/definitions.txt`. If you like, add a background (`hero.bin`), achievement icons (`trophy.bin`) or a picture for each achievement (`icons.bin`) with the tools described in [Art](adding-a-game.md#art).
+1. Fork the repository and add `achievements/games/<TitleID>/definitions.txt`, and the game's icon and title (`title.smdh`), which the app shows for the game even to players who don't have it installed. If you like, add a background (`hero.bin`), achievement icons (`trophy.bin`) or a picture for each achievement (`icons.bin`). [Art](adding-a-game.md#art) shows how to make each of them.
 2. Open a pull request to `main`. Say which game, region and version you tested, and on which console.
 3. Once it's merged, everyone's app downloads it automatically.
 
@@ -516,6 +518,9 @@ Another region of the same game shares its achievements and progress, so you don
 | `0xM1234` to `0xT1234` | bit 0 to bit 7 of the byte |
 | `0xL1234` / `0xU1234` | the lower / upper 4 bits of the byte |
 | `0xK1234` | how many bits of the byte are set |
+| `fF1234` | a 4-byte decimal number (a float), like a position or a speed |
+
+Compare a float with a number written with an `f` in front: `fF1234>f80.0`. Without the `f`, the condition doesn't parse and the tracker skips the whole line.
 
 **In front of an address:** `d` = its value on the last look (0.1 s ago), `p` = its value before it last changed.
 

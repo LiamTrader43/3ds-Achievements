@@ -132,6 +132,14 @@ This writes `achievements/games/<TitleID>/icons.bin`, with each picture made 48x
 
 The art tools need Python 3 with Pillow.
 
+## Limits
+
+- A file can have at most 256 achievement and `@part` lines (comments and the other `@` lines don't count), and must stay under 64 KB.
+- A condition can be up to 4,095 characters (versions 2.0.2 and older skip one longer than 1,023).
+- In a condition, a float (`fF1234`) is compared with a number written with an `f`: `fF1234>f80.0`. Without it, the line doesn't parse and is skipped.
+
+[Finding memory addresses](finding-addresses.md#15-condition-cheat-sheet) has a cheat sheet of the condition language.
+
 ## Contributing
 
 To contribute a game, open a pull request to `main`. Players get it automatically once it's merged.

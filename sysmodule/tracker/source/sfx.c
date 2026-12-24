@@ -11,10 +11,13 @@
 #define END_MARGIN_MS   50          // a sound counts as playing a little past its length
 #define NONE            0xFFFFFFFFu
 
+void svcFlushDataCacheRange(void *address, u32 length);    // csvc.s (Luma): clean + invalidate
+
 static void (*s_log)(const char *format, ...);
 
 static u32  s_block, s_blockSize;   // the linear block holding the sounds; 0: none
 static bool s_csnd;                 // CSND is open
+static Handle s_mutex;              // the mutex CSND gave this open, closed after csndExit (CsndMutex)
 static u32  s_rate;
 static u32  s_at[SFX_COUNT];        // where each sound is in the block, or NONE
 static u32  s_bytes[SFX_COUNT];
@@ -38,11 +41,35 @@ static u32 PageRound(u32 bytes)
     return (bytes + 0xFFF) & ~0xFFFu;
 }
 
+// libctru's csndExit closes every handle csndInit got but the mutex CSND_Initialize hands out
+// (checked in libctru 2.7.0: csndMutex is only used by csndAddCmd), so each open would lose one
+// of the tracker's 64 handles (tracker.rsf HandleTableSize): full after about 50 sounds since the
+// tracker started. The likely cause of a csnd crash at an NSMB2 flagpole (ErrDisp: csnd,
+// 0xD8E007F7 invalid handle, the user's Old 3DS, 2026-12-23). csndInit's last request is
+// AcquireSoundChannels, whose answer is only [0] header, [1] result, [2] channels, so the command
+// buffer's [3] still holds what CSND_Initialize's answer put there: the mutex ([2] was the
+// copy-handles descriptor, [4] the shared memory, which libctru closes). Taken only when [0..2]
+// are that answer; else 0. (Checked in Azahar with libctru's own csndInit: [3] was a mutex at
+// every open, and closing it after csndExit stops the loss.)
+static Handle CsndMutex(void)
+{
+    const u32 *cmd = getThreadCommandBuffer();
+    if (cmd[0] == IPC_MakeHeader(0x5, 2, 0) && cmd[1] == 0 && cmd[2] == csndChannels && cmd[3] != 0
+        && cmd[3] != CUR_PROCESS_HANDLE && cmd[3] != CUR_THREAD_HANDLE)
+        return cmd[3];
+    return 0;
+}
+
 static void Free(void)
 {
     if (s_csnd)
+    {
         csndExit();
+        if (s_mutex != 0)
+            svcCloseHandle(s_mutex);
+    }
     s_csnd = false;
+    s_mutex = 0;
     if (s_blockSize != 0)
     {
         u32 unused;
@@ -165,8 +192,11 @@ bool Sfx_Load(const SfxId *ids, int count, const char *why)
     s_blockSize = blockSize;
     s_asked = asked;
 
-    // FS writes the sounds straight to memory: nothing of the block may be left in the cache.
-    CSND_FlushDataCache((void *)block, blockSize);
+    // FS writes the sounds straight to memory and the sound hardware reads them from there:
+    // nothing of the block may be left in the cache. (This was CSND_FlushDataCache, which goes
+    // through CSND's session: before csndInit that was 0 or the last open's closed handle, so
+    // it never flushed anything.)
+    svcFlushDataCacheRange((void *)block, blockSize);
     int loaded = 0;
     for (int id = 0; id < SFX_COUNT; id++)
     {
@@ -182,7 +212,7 @@ bool Sfx_Load(const SfxId *ids, int count, const char *why)
         }
     }
     FSFILE_Close(file);
-    CSND_FlushDataCache((void *)block, blockSize);
+    svcFlushDataCacheRange((void *)block, blockSize);
     if (loaded == 0)
     {
         LOG("sound: %s: couldn't read %s", why, SOUND_FILE);
@@ -192,6 +222,8 @@ bool Sfx_Load(const SfxId *ids, int count, const char *why)
 
     srvSetBlockingPolicy(true);         // csnd:SND not there or its port full: don't wait
     res = csndInit();
+    if (R_SUCCEEDED(res))
+        s_mutex = CsndMutex();      // before anything else uses this thread's command buffer
     srvSetBlockingPolicy(false);
     if (R_FAILED(res))
     {
@@ -200,6 +232,8 @@ bool Sfx_Load(const SfxId *ids, int count, const char *why)
         return false;
     }
     s_csnd = true;
+    if (s_mutex == 0)
+        LOG("sound: %s: CSND's mutex not found, one handle stays open", why);
 
     // Its own channels first (0-7 are the DSP's on most systems), then any left.
     s_channels = 0;

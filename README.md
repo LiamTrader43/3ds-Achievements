@@ -135,10 +135,10 @@ Themes are small add-ons for the app, each built from one C file. [Creating a th
 
 ## Building
 
-You need [devkitPro](https://devkitpro.org/) with devkitARM, libctru, `makerom` and `bannertool`, plus Python 3 with Pillow for the art tools. In devkitPro's MSYS2 shell:
+You need [devkitPro](https://devkitpro.org/) with devkitARM, libctru, `makerom` and `bannertool`, and Python 3 in devkitPro's shell: building the CIA and the store's themes runs small Python scripts. The art tools also need Pillow. In devkitPro's MSYS2 shell:
 
 ```bash
-pacman -S 3ds-curl 3ds-mbedtls 3ds-zlib
+pacman -S 3ds-curl 3ds-mbedtls 3ds-zlib python
 make -C sysmodule/tracker
 make -C app cia
 ```
@@ -175,7 +175,7 @@ What the store sells is listed in `achievements/store/items.txt`, next to the bu
 
 **Research:** [zeldaret/oot](https://github.com/zeldaret/oot), the OoT3D Randomizer project, and [OcarinaCTRComposer](https://github.com/samaBR85/OcarinaCTRComposer) for Ocarina of Time 3D; for Mario Kart 7, the CTGP-7 project's published source, [mk7re](https://github.com/mk7re/MK7-Memory)'s memory maps and scripts, the save editors by marcrobledo, CyberYoshi64 and hax0kartik, and SFC-hacker's Mario Kart 7 Plugin Deluxe; for New Super Mario Bros. 2, KDb's RAM notes and Action Replay codes ([N3DS-Cheat-Codes](https://github.com/KimDebroye/N3DS-Cheat-Codes)), the [CTRPF AR cheat database](https://github.com/iSharingan/CTRPF-AR-CHEAT-CODES), [BigRedEditor](https://github.com/ExplosBlue/BigRedEditor)'s save layout, and the [Super Mario Wiki](https://www.mariowiki.com/).
 
-**Art and sound:** game icons, titles, character art, the Triforce and the achievement pictures (made from each game's own art) belong to Nintendo. The logo, the banner sound and the app's sound effects were made for this project.
+**Art and sound:** game icons, titles, character art, the Triforce and the achievement pictures (made from each game's own art) belong to Nintendo. The logo, the app's icon, its 3D HOME Menu banner and banner sound, and the app's sound effects were made for this project.
 
 ## License
 
