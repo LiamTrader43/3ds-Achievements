@@ -182,3 +182,7 @@ What the store sells is listed in `achievements/store/items.txt`, next to the bu
 GPLv3; see [LICENSE](LICENSE). Bundled third-party code keeps its own license.
 
 This is an unofficial fan project, not affiliated with or endorsed by Nintendo or RetroAchievements. Unlocks stay on your SD card and don't appear on a RetroAchievements profile. Nintendo 3DS, The Legend of Zelda, Ocarina of Time, Mario Kart and New Super Mario Bros. are trademarks of Nintendo.
+
+## AI Disclaimer
+
+Much of this project's code and documentation was written with the help of AI (Claude), under my direction. I decide what gets built, review the results, and test changes on real 3DS hardware before releasing them. The art and sounds aren't AI-generated: pictures come from the games themselves, official art or scripts in this repository, and the sound effects are generated from code.
