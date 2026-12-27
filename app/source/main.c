@@ -1149,7 +1149,7 @@ int main(int argc, char **argv)
             // of themes, where A (or a tap) uses the highlighted one at once. B goes back out of the
             // themes, else closes the settings; X closes them.
             int count = Ui_MenuCount(), rows = g_theme->listHeight / g_theme->boxHeight;
-            int was = settingItem, wasScroll = g_menuScroll;
+            int was = settingItem, wasScroll = g_menuScroll, wasPixels = g_menuScrollPixels;
             bool change = (down & KEY_A) != 0;
             if (dir & KEY_UP)
                 settingItem--;
@@ -1164,25 +1164,25 @@ int main(int argc, char **argv)
                     touchActive = true;
                     touchMoved = false;
                     touchY = touch.py;
-                    touchScroll = g_menuScroll;             // (in lines here)
+                    touchScroll = g_menuScrollPixels;
                 }
                 if (abs(touch.py - touchY) > TAP_SLOP)
                     touchMoved = true;
-                // Dragging moves the lines with the stylus, a line at a time, and the highlight
-                // along with them (it stays on a line that's shown).
+                // Dragging moves the lines with the stylus (g_menuScrollPixels; g_menuScroll is the
+                // nearest line), and the highlight along with them: it stays on a line wholly shown.
                 if (touchMoved && count > rows)
                 {
-                    int boxH = g_theme->boxHeight, moved = touchY - touch.py;
-                    int lines = (moved + (moved >= 0 ? boxH / 2 : -(boxH / 2))) / boxH;
-                    g_menuScroll = Clamp(touchScroll + lines, 0, count - rows);
-                    settingItem = Clamp(settingItem, g_menuScroll, g_menuScroll + rows - 1);
+                    int boxH = g_theme->boxHeight;
+                    g_menuScrollPixels = Clamp(touchScroll + touchY - touch.py, 0, (count - rows) * boxH);
+                    g_menuScroll = (g_menuScrollPixels + boxH / 2) / boxH;
+                    settingItem = Clamp(settingItem, (g_menuScrollPixels + boxH - 1) / boxH, g_menuScrollPixels / boxH + rows - 1);
                     was = settingItem;                      // (no tick: the list moved, not the choice)
                 }
             }
             if ((up & KEY_TOUCH) && touchActive)
             {
                 touchActive = false;
-                int listTop = g_theme->listTop, i = g_menuScroll + (touchY - listTop) / g_theme->boxHeight;
+                int listTop = g_theme->listTop, i = (g_menuScrollPixels + touchY - listTop) / g_theme->boxHeight;
                 if (!touchMoved && touchY >= listTop && touchY < listTop + rows * g_theme->boxHeight && i < count)
                     settingItem = i, change = true;
             }
@@ -1195,14 +1195,14 @@ int main(int argc, char **argv)
             {
                 g_menu = MENU_THEMES;
                 settingItem = Theme_Current();
-                g_menuScroll = 0;
+                g_menuScroll = 0, g_menuScrollPixels = 0;
                 PlayLater(SOUND_SELECT);
             }
             else if (change && g_menu == MENU_SETTINGS && settingItem == SETTING_SOUNDS)
             {
                 g_menu = MENU_SOUNDS;
                 settingItem = SoundsLine();
-                g_menuScroll = 0;
+                g_menuScroll = 0, g_menuScrollPixels = 0;
                 PlayLater(SOUND_SELECT);
             }
             else if (change && g_menu == MENU_SOUNDS)
@@ -1219,6 +1219,7 @@ int main(int argc, char **argv)
                 g_theme->reset();
                 OverlayMake_Update();       // the tracker's banner and list in this theme's look
                 g_theme->reset();
+                g_menuScrollPixels = g_menuScroll * g_theme->boxHeight;     // (its lines' height)
                 if (Ui_Sections() || g_section != SECTION_HOME)
                 {
                     // The sections, and the positions in them, differ between themes: Home's first game.
@@ -1259,7 +1260,7 @@ int main(int argc, char **argv)
                 // Back to the settings, on the line the list came from.
                 settingItem = g_menu == MENU_THEMES ? SETTING_THEME : SETTING_SOUNDS;
                 g_menu = MENU_SETTINGS;
-                g_menuScroll = 0;
+                g_menuScroll = 0, g_menuScrollPixels = 0;
                 PlayLater(SOUND_BACK);
             }
             else if (down & KEY_B)
@@ -1269,15 +1270,24 @@ int main(int argc, char **argv)
                 PlayLater(SOUND_BACK);
             }
 
-            // The highlighted line stays shown (the list, or the theme drawing it, may have changed).
+            // The highlighted line stays wholly shown (the list, or the theme drawing it, may have
+            // changed): the list moves to it by whole lines. While the stylus drags it, the drag decides.
             count = Ui_MenuCount();
             rows = g_theme->listHeight / g_theme->boxHeight;
-            if (settingItem < g_menuScroll)
-                g_menuScroll = settingItem;
-            if (settingItem >= g_menuScroll + rows)
-                g_menuScroll = settingItem - rows + 1;
-            g_menuScroll = Clamp(g_menuScroll, 0, count > rows ? count - rows : 0);
-            if (change || settingItem != was || g_menuScroll != wasScroll || (down & (KEY_B | KEY_X)))
+            if (!(touchActive && touchMoved))
+            {
+                int boxH = g_theme->boxHeight;
+                if (g_menuScroll != wasScroll || (g_menuScrollPixels + boxH / 2) / boxH != g_menuScroll)
+                    g_menuScrollPixels = g_menuScroll * boxH;       // (set anew: the pixels follow)
+                if (settingItem * boxH < g_menuScrollPixels)
+                    g_menuScroll = settingItem, g_menuScrollPixels = settingItem * boxH;
+                if ((settingItem + 1) * boxH > g_menuScrollPixels + rows * boxH)
+                    g_menuScroll = settingItem - rows + 1, g_menuScrollPixels = g_menuScroll * boxH;
+                g_menuScroll = Clamp(g_menuScroll, 0, count > rows ? count - rows : 0);
+                g_menuScrollPixels = Clamp(g_menuScrollPixels, 0, count > rows ? (count - rows) * boxH : 0);
+            }
+            if (change || settingItem != was || g_menuScroll != wasScroll || g_menuScrollPixels != wasPixels ||
+                (down & (KEY_B | KEY_X)))
                 redraw = 2;
         }
         else
@@ -1287,7 +1297,7 @@ int main(int argc, char **argv)
                 settings = true;
                 settingItem = 0;
                 g_menu = MENU_SETTINGS;
-                g_menuScroll = 0;
+                g_menuScroll = 0, g_menuScrollPixels = 0;
                 touchActive = false;
                 redraw = 2;
                 PlayLater(SOUND_SELECT);

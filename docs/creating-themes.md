@@ -238,6 +238,7 @@ Taps on rows and on the two prompts already work, from the numbers in your `Them
   - `storeListHeight`: how much of the Store's list shows, if something covers its bottom. The Store's list then scrolls far enough to show its last item above it.
 
   The Sticker Star theme uses all three: its prompts are along the top, and its section tabs along the bottom.
+- **Smooth scrolling in the settings** (theme API 14): draw the settings' lines from `g_menuScrollPixels`, the list's scroll in pixels (`boxHeight` a line), instead of `g_menuScroll`, its first line. While the stylus drags the list, the pixels follow it and `g_menuScroll` is only the nearest line.
 
 ## The look in games
 
@@ -272,7 +273,7 @@ The app hands themes a list of functions that grows with new versions, the theme
 | 10 | 2.6.0 | `Store_Needs` |
 | 11, 12 | 2.7.0 | `Theme_SetSections` and the Library, `Ui_DrawStorePreview`, `Ui_DrawThemePreview` |
 | 13 | 2.8.0 | `Ui_PlayTime` |
-| 14 | the next release | `Theme_SetTaps` |
+| 14 | the next release | `Theme_SetTaps`, `g_menuScrollPixels` |
 
 To support older apps, say which version you build for before including `theme_module.h`. Anything newer then doesn't compile by its plain name, and you ask for it while running:
 

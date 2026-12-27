@@ -255,6 +255,9 @@ bool    Ui_HotkeyRosalina(u32 keys);
 enum { MENU_SETTINGS, MENU_THEMES, MENU_SOUNDS };     // MENU_SOUNDS: the sound sets, then Off
 extern int          g_menu;
 extern int          g_menuScroll;
+// The same in pixels (Theme.boxHeight a line): g_menuScroll lines, or in between while the stylus drags
+// the list (then g_menuScroll is the nearest line). Theme API 14: a theme can draw from it to scroll smoothly.
+extern int          g_menuScrollPixels;
 // While the settings are open (main.c sets these before drawing), the line highlighted: for a theme
 // that shows its usual top screen then (Theme.drawSettingsTop NULL) and draws the theme list's
 // picture on it (Modern). Not in theme_api.h: add-ons have their own drawSettingsTop.

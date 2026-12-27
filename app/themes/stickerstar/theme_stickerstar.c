@@ -1017,12 +1017,19 @@ static void DrawCard(int i, int y, bool here)
 static void DrawSettingsBottom(int item)
 {
     const int count = Ui_MenuCount();
+    // Scrolled in pixels where the app says so (theme API 14: it moves with the stylus), else by lines.
+    const int scroll = HasApi(14, THEME_API_SIZE_14) ? *theme_api->g_menuScrollPixels : g_menuScroll * LIST_PITCH;
     Ss_Background(GFX_BOTTOM, &BG_LIST);
     Ss_Clip(LIST_CLIP0, LIST_CLIP1);
-    for (int i = g_menuScroll; i < count && i < g_menuScroll + LIST_ROWS; i++)
-        DrawCard(i, LIST_TOP + (i - g_menuScroll) * LIST_PITCH, i == item);
+    for (int i = scroll / LIST_PITCH; i < count; i++)
+    {
+        int y = LIST_TOP + i * LIST_PITCH - scroll;
+        if (y >= LIST_CLIP1)
+            break;
+        DrawCard(i, y, i == item);
+    }
     Ss_Clip(0, SCREEN_HEIGHT);
-    DrawScrollBar(SCROLL_X, LIST_TOP + 2, LIST_CLIP1 - LIST_TOP - 8, g_menuScroll, LIST_ROWS, count);
+    DrawScrollBar(SCROLL_X, LIST_TOP + 2, LIST_CLIP1 - LIST_TOP - 8, scroll, LIST_ROWS * LIST_PITCH, count * LIST_PITCH);
     DrawStrips(Ui_MenuTitle(), NULL, NULL);
 }
 

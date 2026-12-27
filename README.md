@@ -17,7 +17,7 @@ Questions, bug reports and news: join the [Discord server](https://discord.gg/MW
 | The Legend of Zelda: Ocarina of Time 3D | USA, Europe, Japan | 97 (690 points) | [LiamTrader43](https://github.com/LiamTrader43), from the [RetroAchievements set](https://retroachievements.org/game/10113) |
 | Mario Kart 7 | USA, Europe, Japan (version 1.2) | 105 (814 points) | [LiamTrader43](https://github.com/LiamTrader43) |
 | New Super Mario Bros. 2 | USA, Europe, Japan (also the Gold and Special Editions) | 90 (643 points) | [LiamTrader43](https://github.com/LiamTrader43) |
-| Paper Mario: Sticker Star | USA | 120 (850 points) | [ArcticPenguin17](https://github.com/ArcticPenguin17) |
+| Paper Mario: Sticker Star | USA, Europe, Japan | 120 (850 points) | [ArcticPenguin17](https://github.com/ArcticPenguin17) |
 
 A game's regions and editions share one achievement list and your progress, and every achievement has its own picture.
 

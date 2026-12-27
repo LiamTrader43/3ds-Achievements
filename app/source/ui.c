@@ -75,6 +75,7 @@ bool        g_canRestart;
 
 int         g_menu;
 int         g_menuScroll;
+int         g_menuScrollPixels;
 bool        g_settingsOpen;
 int         g_settingsItem;
 

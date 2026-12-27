@@ -1,0 +1,10 @@
+# Paper Mario: Sticker Star (JPN, CTR-P-AG5J): the same game as the USA release,
+# sharing its achievements and progress.
+game 00040000000A5E00
+
+# Same code and save layout as USA; two things sit elsewhere in its heap. Found in Azahar
+# 2026-12-26 with a new file. The loaded save's copy (USA 0x082BCD54, JPN 0x082BB450):
+shift 0x082BCD54 0x082BEFFF -0x1904
+# The second in-battle flag (USA 0x08008580, JPN 0x08008600: where [0x0041D358] points; the
+# memory round it moved 0x80). The first, 0x08002054, is in the same place.
+shift 0x08008580 0x08008580 +0x80

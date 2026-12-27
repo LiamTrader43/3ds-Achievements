@@ -53,7 +53,8 @@
                                     // 11: Home, Library and Store (Theme_SetSections)
                                     // 12: pictures of the themes (Ui_DrawStorePreview, Ui_DrawThemePreview)
                                     // 13: play time from the 3DS's play log (Ui_PlayTime)
-                                    // 14: taps a theme places itself (Theme_SetTaps)
+                                    // 14: taps a theme places itself (Theme_SetTaps), the settings'
+                                    //     scroll in pixels (g_menuScrollPixels)
 #define THEME_API_OLDEST    2
 
 // What a theme says about itself (its THEME_MODULE_DEFINE), read before any of its code runs.
@@ -135,7 +136,7 @@ typedef struct
                                X(g_libraryTop) X(g_librarySort) X(g_libraryShow) X(g_libraryQuery) X(g_sortOpen) X(g_sortCursor) \
                                X(Ui_DrawStorePreview) X(Ui_DrawThemePreview) \
                                X(Ui_PlayTime) \
-                               X(Theme_SetTaps)
+                               X(Theme_SetTaps) X(g_menuScrollPixels)
 
 // A pointer to each of them, in the lists' order.
 typedef struct ThemeApi
