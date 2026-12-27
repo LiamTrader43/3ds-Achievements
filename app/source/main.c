@@ -290,26 +290,37 @@ static void UseLoaded(void)
     }
 }
 
-// Boxes the list shows at once.
-static int BoxRows(void)
+// How much of the list shows at position game: the theme's listHeight, or less in the Store if the
+// theme says so (ThemeTaps.storeListHeight).
+static int ListHeight(int game)
 {
-    return g_theme->listHeight / g_theme->boxHeight;
+    const ThemeTaps *taps = Theme_Taps();
+    if (taps != NULL && taps->storeListHeight >= g_theme->boxHeight && taps->storeListHeight < g_theme->listHeight &&
+        Ui_IsStore(game))
+        return taps->storeListHeight;
+    return g_theme->listHeight;
+}
+
+// Boxes the list shows at once.
+static int BoxRows(int game)
+{
+    return ListHeight(game) / g_theme->boxHeight;
 }
 
 // The furthest the list can scroll, in pixels.
-static int MaxScroll(void)
+static int MaxScroll(int game)
 {
-    return g_count > BoxRows() ? (g_count - BoxRows()) * g_theme->boxHeight : 0;
+    return g_count > BoxRows(game) ? (g_count - BoxRows(game)) * g_theme->boxHeight : 0;
 }
 
 // The scroll (in whole boxes) that keeps the selected box on the screen, starting from scroll.
-static int ScrollToShow(int scroll)
+static int ScrollToShow(int scroll, int game)
 {
-    int boxH = g_theme->boxHeight;
+    int boxH = g_theme->boxHeight, height = ListHeight(game);
     if (g_selected * boxH < scroll)
         return g_selected * boxH;
-    if ((g_selected + 1) * boxH > scroll + g_theme->listHeight)
-        return (g_selected + 1) * boxH - g_theme->listHeight;
+    if ((g_selected + 1) * boxH > scroll + height)
+        return (g_selected + 1) * boxH - height;
     return scroll;
 }
 
@@ -407,6 +418,12 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
 // The tab at (x, y) on the bottom screen, or -1.
 static int TabAt(int x, int y)
 {
+    const ThemeTaps *taps = Theme_Taps();
+    if (taps != NULL && taps->tabAt != NULL)
+    {
+        int tab = taps->tabAt(x, y);
+        return (tab == TAB_LEFT || tab == TAB_RIGHT) && g_tabs[tab].key != 0 ? tab : -1;
+    }
     if (y < g_theme->tabTop)
         return -1;
     if (x < g_theme->tabWidth && g_tabs[TAB_LEFT].key != 0)
@@ -861,6 +878,8 @@ int main(int argc, char **argv)
     bool    restart = false;        // the app was updated: its new version starts once it closes
     int     tabTouch = -1;          // the tab a touch began on, or -1
     bool    tabInside = false;      // and the touch is still on it
+    int     sectionTouch = -1;      // the section tab a touch began on (ThemeTaps.sectionAt), or -1
+    bool    sectionInside = false;  // and the touch is still on it
     Popup   shownPopup = POPUP_NONE;    // the popup whose sound was played (one up at the start plays too)
     u64     lastFrame = osGetTime();
 
@@ -875,8 +894,9 @@ int main(int argc, char **argv)
 
         // A tap on a tab presses its button: when the touch that began on it lets go still on
         // it. Meanwhile the touch is the tab's, not the list's. Not under a popup.
+        int tapSection = -1;            // a section's tab tapped (ThemeTaps.sectionAt), this frame
         if (g_popup != POPUP_NONE)
-            tabTouch = -1;
+            tabTouch = -1, sectionTouch = -1;
         else
         {
             SetTabs(settings, sharing, details, game, heroFor == game);
@@ -901,6 +921,39 @@ int main(int argc, char **argv)
                     tabTouch = -1;
                 }
                 down &= ~KEY_TOUCH, held &= ~KEY_TOUCH, up &= ~KEY_TOUCH;
+            }
+
+            // A tap on a section's tab (a theme that places them, ThemeTaps.sectionAt) switches to it
+            // as L and R do, wherever they do: when the touch that began on it lets go still on it.
+            // Meanwhile the touch is the tab's.
+            const ThemeTaps *taps = Theme_Taps();
+            if (taps == NULL || taps->sectionAt == NULL || !Ui_Sections() || g_gameCount == 0 ||
+                !(g_picking || g_section == SECTION_STORE) || details || g_sortOpen || settings || sharing)
+                sectionTouch = -1;
+            else
+            {
+                if ((down & KEY_TOUCH) && sectionTouch < 0)
+                {
+                    hidTouchRead(&touch);
+                    int section = taps->sectionAt(touch.px, touch.py);
+                    if (section >= 0 && section < SECTION_COUNT)
+                        sectionTouch = section, sectionInside = true;
+                }
+                if (sectionTouch >= 0)
+                {
+                    if (held & KEY_TOUCH)
+                    {
+                        hidTouchRead(&touch);
+                        sectionInside = taps->sectionAt(touch.px, touch.py) == sectionTouch;
+                    }
+                    if (up & KEY_TOUCH)
+                    {
+                        if (sectionInside)
+                            tapSection = sectionTouch;
+                        sectionTouch = -1;
+                    }
+                    down &= ~KEY_TOUCH, held &= ~KEY_TOUCH, up &= ~KEY_TOUCH;
+                }
             }
         }
         int pressed = tabTouch >= 0 && tabInside ? tabTouch : -1;
@@ -1111,9 +1164,20 @@ int main(int argc, char **argv)
                     touchActive = true;
                     touchMoved = false;
                     touchY = touch.py;
+                    touchScroll = g_menuScroll;             // (in lines here)
                 }
                 if (abs(touch.py - touchY) > TAP_SLOP)
                     touchMoved = true;
+                // Dragging moves the lines with the stylus, a line at a time, and the highlight
+                // along with them (it stays on a line that's shown).
+                if (touchMoved && count > rows)
+                {
+                    int boxH = g_theme->boxHeight, moved = touchY - touch.py;
+                    int lines = (moved + (moved >= 0 ? boxH / 2 : -(boxH / 2))) / boxH;
+                    g_menuScroll = Clamp(touchScroll + lines, 0, count - rows);
+                    settingItem = Clamp(settingItem, g_menuScroll, g_menuScroll + rows - 1);
+                    was = settingItem;                      // (no tick: the list moved, not the choice)
+                }
             }
             if ((up & KEY_TOUCH) && touchActive)
             {
@@ -1246,11 +1310,12 @@ int main(int argc, char **argv)
 #define SELECT_POSITION(next) do { game = (next); g_count = 0; g_recentCount = 0; heroFor = -1; \
                                    heroAt = osGetTime() + HERO_DELAY_MS; scroll = 0; g_selected = 0; redraw = 2; } while (0)
 
-            // The sections: L and R go between Home, the Library and the Store while no game is open.
+            // The sections: L and R go between Home, the Library and the Store while no game is open,
+            // and so does a tap on a section's tab (straight to it) in a theme that places them.
             if (Ui_Sections() && g_gameCount > 0 && (g_picking || g_section == SECTION_STORE) && !details && !g_sortOpen &&
-                (down & (KEY_L | KEY_R)))
+                ((down & (KEY_L | KEY_R)) || (tapSection >= 0 && tapSection != g_section)))
             {
-                int section = g_section + ((down & KEY_R) ? 1 : -1);
+                int section = tapSection >= 0 && tapSection != g_section ? tapSection : g_section + ((down & KEY_R) ? 1 : -1);
                 if (section >= 0 && section < SECTION_COUNT)
                 {
                     if (g_section == SECTION_HOME)
@@ -1504,7 +1569,7 @@ int main(int argc, char **argv)
                 g_selected = Clamp(g_selected, 0, g_count - 1);
                 if (g_selected != was)
                 {
-                    scroll = Clamp(ScrollToShow(scroll), 0, MaxScroll());
+                    scroll = Clamp(ScrollToShow(scroll, game), 0, MaxScroll(game));
                     redrawBottom = 2;
                     PlayLater(SOUND_TICK);
                 }
@@ -1580,7 +1645,7 @@ int main(int argc, char **argv)
 
                 // Up/Down move the selection one box, L/R a page. The list scrolls (by whole
                 // boxes) only to keep the selected box on the screen.
-                const int boxH = g_theme->boxHeight, rows = BoxRows();
+                const int boxH = g_theme->boxHeight, rows = BoxRows(game), listH = ListHeight(game);
                 int move = 0;
                 if (dir & KEY_UP)       move = -1;
                 if (dir & KEY_DOWN)     move = 1;
@@ -1590,7 +1655,7 @@ int main(int argc, char **argv)
                 if (move != 0 && g_count > 0)
                 {
                     int was = g_selected;
-                    int firstShown = (scroll + boxH - 1) / boxH, lastShown = (scroll + g_theme->listHeight) / boxH - 1;
+                    int firstShown = (scroll + boxH - 1) / boxH, lastShown = (scroll + listH) / boxH - 1;
                     bool page = move == rows || move == -rows;
                     if (page)
                         top = ((scroll + boxH / 2) / boxH + move) * boxH;
@@ -1601,7 +1666,7 @@ int main(int argc, char **argv)
                     else
                         g_selected += move;
                     g_selected = Clamp(g_selected, 0, g_count - 1);
-                    top = ScrollToShow(top);
+                    top = ScrollToShow(top, game);
                     if (g_selected != was)
                     {
                         redrawBottom = 2;
@@ -1634,7 +1699,7 @@ int main(int argc, char **argv)
                 {
                     touchActive = false;
                     int listTop = g_theme->listTop, i = (scroll + touchY - listTop) / boxH;
-                    if (!touchMoved && touchY >= listTop && touchY < listTop + g_theme->listHeight && i < g_count &&
+                    if (!touchMoved && touchY >= listTop && touchY < listTop + listH && i < g_count &&
                         heroFor == game)
                     {
                         g_selected = i;
@@ -1655,7 +1720,7 @@ int main(int argc, char **argv)
                     }
                 }
 
-                top = Clamp(top, 0, MaxScroll());
+                top = Clamp(top, 0, MaxScroll(game));
                 if (top != scroll)
                 {
                     scroll = top;

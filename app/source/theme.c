@@ -309,6 +309,20 @@ const ThemeSections *Theme_Sections(void)
            s_sections->drawLibraryBottom != NULL ? s_sections : NULL;
 }
 
+static const Theme     *s_tapsTheme;
+static const ThemeTaps *s_taps;
+
+void Theme_SetTaps(const Theme *theme, const ThemeTaps *taps)
+{
+    s_tapsTheme = theme;
+    s_taps = taps;
+}
+
+const ThemeTaps *Theme_Taps(void)
+{
+    return s_tapsTheme == g_theme ? s_taps : NULL;
+}
+
 static const Theme        *s_overlayTheme;
 static const ThemeOverlay *s_overlay;
 

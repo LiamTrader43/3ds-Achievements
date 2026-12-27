@@ -185,6 +185,25 @@ void            Theme_SetSections(const Theme *theme, const ThemeSections *secti
 // The theme in use's, or NULL (no sections).
 const ThemeSections *Theme_Sections(void);
 
+// Taps a theme places itself on the bottom screen (theme API 14). Kept only while that theme is in
+// use (e.g. say it in reset); everything is optional.
+typedef struct ThemeTaps
+{
+    // The button prompt (g_tabs) at x, y: TAB_LEFT, TAB_RIGHT or -1 (a prompt whose g_tabs entry is
+    // empty isn't pressed). NULL: the tabWidth and tabTop areas.
+    int     (*tabAt)(int x, int y);
+    // The section (SECTION_*) a tap at x, y switches to, or -1. Asked only while L and R switch the
+    // sections (Home and the Library while choosing a game, and the Store), with the sections shown.
+    // A tap on the section shown does nothing. NULL: no taps.
+    int     (*sectionAt)(int x, int y);
+    // How much of the Store's list of items shows, if less than listHeight (e.g. tabs cover its
+    // bottom): the list scrolls to show an item above it, and taps below it don't pick one. 0: listHeight.
+    int     storeListHeight;
+} ThemeTaps;
+void            Theme_SetTaps(const Theme *theme, const ThemeTaps *taps);
+// The theme in use's, or NULL (none).
+const ThemeTaps *Theme_Taps(void);
+
 // The add-on file of the theme in use (false for a preinstalled one).
 bool            Theme_FilePath(char *path, size_t size);
 // A line in /achievements/theme.log.

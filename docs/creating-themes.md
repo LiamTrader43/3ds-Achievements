@@ -228,10 +228,16 @@ A theme that doesn't call `Theme_SetSections` gets the older layout: one row wit
 
 ## Taps
 
-Taps on rows and on the two prompts already work, from the numbers in your `Theme`. For the rest, tell the app where things are:
+Taps on rows and on the two prompts already work, from the numbers in your `Theme`, and so does dragging lists, the settings included. For the rest, tell the app where things are:
 
 - **The games in Home**, if you draw them on the bottom screen: `Theme_PickTaps(&THEME_MYTHEME, At)` in `reset`. `At(game, x, y)` returns the position at that point, with position `game` highlighted, or -1. The DS theme does this for its grid.
 - **The Library:** `libraryAt` in your `ThemeSections`.
+- **Anything else you place yourself** (theme API 14): `Theme_SetTaps(&THEME_MYTHEME, &taps)` in `reset`, with a `ThemeTaps`. Each part is optional:
+  - `tabAt(x, y)`: which prompt is at that point (`TAB_LEFT`, `TAB_RIGHT` or -1), if yours aren't in the bottom corners. It replaces `tabWidth` and `tabTop`.
+  - `sectionAt(x, y)`: the section (`SECTION_HOME`, `SECTION_LIBRARY`, `SECTION_STORE`) a tap there switches to, or -1, if you draw tabs for them on the bottom screen. The app asks only where L and R switch sections.
+  - `storeListHeight`: how much of the Store's list shows, if something covers its bottom. The Store's list then scrolls far enough to show its last item above it.
+
+  The Sticker Star theme uses all three: its prompts are along the top, and its section tabs along the bottom.
 
 ## The look in games
 
@@ -266,6 +272,7 @@ The app hands themes a list of functions that grows with new versions, the theme
 | 10 | 2.6.0 | `Store_Needs` |
 | 11, 12 | 2.7.0 | `Theme_SetSections` and the Library, `Ui_DrawStorePreview`, `Ui_DrawThemePreview` |
 | 13 | 2.8.0 | `Ui_PlayTime` |
+| 14 | the next release | `Theme_SetTaps` |
 
 To support older apps, say which version you build for before including `theme_module.h`. Anything newer then doesn't compile by its plain name, and you ask for it while running:
 

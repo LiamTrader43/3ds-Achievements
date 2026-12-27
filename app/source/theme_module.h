@@ -180,6 +180,9 @@ extern const ThemeApi *theme_api;
 #if THEME_MODULE_API >= 13
 #define Ui_PlayTime             (theme_api->Ui_PlayTime)
 #endif
+#if THEME_MODULE_API >= 14
+#define Theme_SetTaps           (theme_api->Theme_SetTaps)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

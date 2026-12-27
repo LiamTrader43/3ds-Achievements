@@ -40,7 +40,7 @@
 #include "ui.h"
 #include "update.h"
 
-#define THEME_API_VERSION   13      // 2: ThemeInfo.description, Theme.description/pickColumns, the menu (g_menu)
+#define THEME_API_VERSION   14      // 2: ThemeInfo.description, Theme.description/pickColumns, the menu (g_menu)
                                     // 3: g_missable
                                     // 4: achievements done in parts (g_partsDone ... g_partDone)
                                     // 5: each achievement's own picture (Ui_AchievementIcon)
@@ -53,6 +53,7 @@
                                     // 11: Home, Library and Store (Theme_SetSections)
                                     // 12: pictures of the themes (Ui_DrawStorePreview, Ui_DrawThemePreview)
                                     // 13: play time from the 3DS's play log (Ui_PlayTime)
+                                    // 14: taps a theme places itself (Theme_SetTaps)
 #define THEME_API_OLDEST    2
 
 // What a theme says about itself (its THEME_MODULE_DEFINE), read before any of its code runs.
@@ -133,7 +134,8 @@ typedef struct
                                X(g_section) X(g_lastPlayed) X(g_library) X(g_libraryCount) X(g_librarySelected) \
                                X(g_libraryTop) X(g_librarySort) X(g_libraryShow) X(g_libraryQuery) X(g_sortOpen) X(g_sortCursor) \
                                X(Ui_DrawStorePreview) X(Ui_DrawThemePreview) \
-                               X(Ui_PlayTime)
+                               X(Ui_PlayTime) \
+                               X(Theme_SetTaps)
 
 // A pointer to each of them, in the lists' order.
 typedef struct ThemeApi
@@ -160,7 +162,8 @@ typedef struct ThemeApi
 #define THEME_API_SIZE_10   offsetof(ThemeApi, Ui_Sections)
 #define THEME_API_SIZE_11   offsetof(ThemeApi, Ui_DrawStorePreview)
 #define THEME_API_SIZE_12   offsetof(ThemeApi, Ui_PlayTime)
-#define THEME_API_SIZE_13   sizeof(ThemeApi)
+#define THEME_API_SIZE_13   offsetof(ThemeApi, Theme_SetTaps)
+#define THEME_API_SIZE_14   sizeof(ThemeApi)
 
 // A theme's entry point (the .theme file's ELF entry): keeps api and returns its Theme, or
 // NULL if it can't run with this app.

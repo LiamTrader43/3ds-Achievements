@@ -103,6 +103,7 @@ static const Color QR_DARK = { 40, 30, 20 };
 #define BOX_H           46
 #define SCROLL_X        290
 #define STORE_CLIP1     216         // the store's items stop above the tabs
+#define STORE_SHOWN     184         // how much of them shows above the raised tab (ThemeTaps.storeListHeight)
 #define LIB_PANEL_X     20          // the Library's lattice
 #define LIB_PANEL_Y     48
 #define LIB_PANEL_W     280
@@ -358,6 +359,21 @@ static void DrawStrips(const char *name, const char *value, const Picture *coin)
         Draw_Text(GFX_BOTTOM, x, 2, 1, STRIP_GOLD, value, 0);
 }
 
+// The hint whose strip is at x, y (ThemeTaps.tabAt, theme API 14): TAB_LEFT, TAB_RIGHT or -1. The
+// strips are where DrawStrips puts them, a little more forgiving round their edges. (START's hint
+// while choosing isn't a g_tabs entry, so it isn't tapped.)
+#define HINT_TAP_BOTTOM (STRIP_H + 3)
+static int HintAt(int x, int y)
+{
+    if (y < 0 || y >= HINT_TAP_BOTTOM)
+        return -1;
+    if (g_tabs[TAB_LEFT].key != 0 && x < 6 + Hint(&g_tabs[TAB_LEFT], 0, false) + 3)
+        return TAB_LEFT;
+    if (g_tabs[TAB_RIGHT].key != 0 && x >= BOTTOM_WIDTH - 6 - Hint(&g_tabs[TAB_RIGHT], 0, false) - 3)
+        return TAB_RIGHT;
+    return -1;
+}
+
 // ---- Status bar: on the molding, the tracker, the date and time, the battery
 
 static int    s_battery = -1;
@@ -598,28 +614,63 @@ static void DrawAllSticker(int x, int y)
 
 // The album's tabs along the bottom: Home, Library and Store, the one shown raised, between
 // L and R.
-static void DrawTabs(int active)
+static const Picture *const TAB_OFF[SECTION_COUNT] = { &TAB_HOME_OFF, &TAB_LIBRARY_OFF, &TAB_STORE_OFF };
+static const Picture *const TAB_ON[SECTION_COUNT] = { &TAB_HOME_ON, &TAB_LIBRARY_ON, &TAB_STORE_ON };
+#define TAG_Y       (SCREEN_HEIGHT - 18)
+
+// Where the tabs go with section active raised: each tab's picture's left edge, and the L and R tags'.
+// (Each picture has 4 pixels round it for its shadow; the tabs are 4 apart.)
+static void TabsLayout(int active, int xs[SECTION_COUNT], int *tagL, int *tagR)
 {
-    static const Picture *const OFF[SECTION_COUNT] = { &TAB_HOME_OFF, &TAB_LIBRARY_OFF, &TAB_STORE_OFF };
-    static const Picture *const ON[SECTION_COUNT] = { &TAB_HOME_ON, &TAB_LIBRARY_ON, &TAB_STORE_ON };
-    // (Each picture has 4 pixels round it for its shadow; the tabs are 4 apart.)
     int total = 0;
     for (int k = 0; k < SECTION_COUNT; k++)
-        total += (k == active ? ON[k] : OFF[k])->w - 4;
+        total += (k == active ? TAB_ON[k] : TAB_OFF[k])->w - 4;
     total += TAG_L.w + 6 + 2 + TAG_R.w;
-    int x = (BOTTOM_WIDTH - total) / 2, xs[SECTION_COUNT];
-    Ss_Sprite(GFX_BOTTOM, &TAG_L, x, SCREEN_HEIGHT - 18);
+    int x = (BOTTOM_WIDTH - total) / 2;
+    *tagL = x;
     x += TAG_L.w + 6 - 4;
     for (int k = 0; k < SECTION_COUNT; k++)
     {
         xs[k] = x;
-        x += (k == active ? ON[k] : OFF[k])->w - 4;
+        x += (k == active ? TAB_ON[k] : TAB_OFF[k])->w - 4;
     }
-    Ss_Sprite(GFX_BOTTOM, &TAG_R, x + 4 + 2, SCREEN_HEIGHT - 18);
+    *tagR = x + 4 + 2;
+}
+
+static void DrawTabs(int active)
+{
+    int xs[SECTION_COUNT], tagL, tagR;
+    TabsLayout(active, xs, &tagL, &tagR);
+    Ss_Sprite(GFX_BOTTOM, &TAG_L, tagL, TAG_Y);
+    Ss_Sprite(GFX_BOTTOM, &TAG_R, tagR, TAG_Y);
     for (int k = 0; k < SECTION_COUNT; k++)        // the raised one last, over its neighbours
         if (k != active)
-            Ss_Sprite(GFX_BOTTOM, OFF[k], xs[k], SCREEN_HEIGHT - OFF[k]->h);
-    Ss_Sprite(GFX_BOTTOM, ON[active], xs[active], SCREEN_HEIGHT + 3 - ON[active]->h);
+            Ss_Sprite(GFX_BOTTOM, TAB_OFF[k], xs[k], SCREEN_HEIGHT - TAB_OFF[k]->h);
+    Ss_Sprite(GFX_BOTTOM, TAB_ON[active], xs[active], SCREEN_HEIGHT + 3 - TAB_ON[active]->h);
+}
+
+// The section whose tab is at x, y (ThemeTaps.sectionAt, theme API 14), or -1: a tab, or the L and R
+// tags (the section before and after the one shown), as DrawTabs puts them for g_section. The app
+// asks only while the tabs are shown.
+#define TAB_TAP_TOP (SCREEN_HEIGHT - 31)    // the raised tab's top edge, give or take
+static int SectionAt(int x, int y)
+{
+    int xs[SECTION_COUNT], tagL, tagR;
+    if (y < TAB_TAP_TOP || y >= SCREEN_HEIGHT || g_section < 0 || g_section >= SECTION_COUNT)
+        return -1;
+    TabsLayout(g_section, xs, &tagL, &tagR);
+    if (x >= tagL - 4 && x < tagL + TAG_L.w + 3)
+        return g_section > 0 ? g_section - 1 : -1;
+    if (x >= tagR - 3 && x < tagR + TAG_R.w + 4)
+        return g_section < SECTION_COUNT - 1 ? g_section + 1 : -1;
+    // The raised one first: it's drawn over its neighbours.
+    const Picture *on = TAB_ON[g_section];
+    if (x >= xs[g_section] + 4 && x < xs[g_section] + on->w - 4)
+        return g_section;
+    for (int k = 0; k < SECTION_COUNT; k++)
+        if (k != g_section && y >= SCREEN_HEIGHT - TAB_OFF[k]->h && x >= xs[k] + 2 && x < xs[k] + TAB_OFF[k]->w - 2)
+            return k;
+    return -1;
 }
 
 static void DrawAlbum(int game)
@@ -901,7 +952,9 @@ static void DrawStore(int scroll, bool loaded)
             DrawStoreItem(i, y);
         }
         Ss_Clip(0, SCREEN_HEIGHT);
-        DrawScrollBar(SCROLL_X, LIST_TOP + 2, LIST_ROWS * LIST_PITCH - 14, scroll, LIST_ROWS * LIST_PITCH, g_count * LIST_PITCH);
+        // (An app with theme API 14 scrolls the items only as far as STORE_SHOWN; older ones, as the other lists.)
+        int shown = HasApi(14, THEME_API_SIZE_14) ? STORE_SHOWN : LIST_ROWS * LIST_PITCH;
+        DrawScrollBar(SCROLL_X, LIST_TOP + 2, LIST_ROWS * LIST_PITCH - 14, scroll, shown, g_count * LIST_PITCH);
     }
     DrawTabs(SECTION_STORE);
     DrawStrips(NULL, g_coins >= 0 ? text : NULL, g_coins >= 0 ? &PLAYCOIN : NULL);
@@ -1605,12 +1658,23 @@ static void DrawLoading(void)
     DrawPlate("Loading...");
 }
 
+// The hints along the top and the tabs along the bottom take taps, and the Store's items scroll
+// clear of the raised tab (theme API 14; older apps: the hints and tabs only show).
+static const ThemeTaps TAPS_STICKERSTAR =
+{
+    .tabAt = HintAt,
+    .sectionAt = SectionAt,
+    .storeListHeight = STORE_SHOWN,
+};
+
 static void Reset(void)
 {
     Theme_SetFlags(&THEME_STICKERSTAR, THEME_FLAG_NO_BACKGROUND);
     Theme_PickTaps(&THEME_STICKERSTAR, PickAt);
     Theme_SetOverlay(&THEME_STICKERSTAR, &OVERLAY_STICKERSTAR);
     Theme_SetSections(&THEME_STICKERSTAR, &SECTIONS_STICKERSTAR);
+    if (HasApi(14, THEME_API_SIZE_14))
+        theme_api->Theme_SetTaps(&THEME_STICKERSTAR, &TAPS_STICKERSTAR);
 }
 
 static bool Animate(int selected, int ms)
@@ -1636,7 +1700,8 @@ const Theme THEME_STICKERSTAR =
     .listHeight = LIST_ROWS * LIST_PITCH,
     .boxHeight = LIST_PITCH,
     .tabWidth = 90,
-    .tabTop = SCREEN_HEIGHT,        // (the hints are along the top; the app only takes taps on hints from a row down)
+    .tabTop = SCREEN_HEIGHT,        // (the hints are along the top: apps with theme API 14 ask HintAt; older ones take
+                                    // taps on hints only from a row down, so none)
     .minPositions = 1,
     .gameList = true,
     .pickColumns = 4,
