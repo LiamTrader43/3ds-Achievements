@@ -439,8 +439,8 @@ EXCELLENT_1K  rc:Q:0xX082bcd54=20120822_M:0xX082bdbf0>=1000  Mr. Excellent | Lan
 JACKPOT_50    rc:Q:0xX082bcd54=20120822_M:0xX082bdbf4>=50  Spin Doctor | Hit the Battle Spinner jackpot 50 times. | 25
 
 # --- Coins and album ---
-COINS_1000    rc:Q:0xX082bcd54=20120822_A:0xX082bdbe4_M:0xX082bce9c>=1000  Pocket Change | Reach 1,000 total coins held and spent in Sticker Shops. | 2
-COINS_5000    rc:Q:0xX082bcd54=20120822_A:0xX082bdbe4_M:0xX082bce9c>=5000  Rich Plumber | Reach 5,000 total coins held and spent in Sticker Shops. | 5
+TOTAL_COINS_1000 rc:Q:0xX082bcd54=20120822_A:0xX082bdbe4_M:0xX082bce9c>=1000  Pocket Change | Reach 1,000 total coins held and spent in Sticker Shops. | 2
+TOTAL_COINS_5000 rc:Q:0xX082bcd54=20120822_A:0xX082bdbe4_M:0xX082bce9c>=5000  Rich Plumber | Reach 5,000 total coins held and spent in Sticker Shops. | 5
 SPENT_10000   rc:Q:0xX082bcd54=20120822_M:0xX082bdbe4>=10000  Super Shopper | Spend 10,000 coins in Sticker Shops. | 25
 ALBUM_FULL    rc:0xH082bda78>=8_0xX082bcfcc=15_0xX082bd06c=15_0xX082bd10c=15_0xX082bd1ac=15_0xX082bd24c=15_0xX082bd2ec=15_0xX082bd38c=15_0xX082bd42c=15  Sticker Hoarder | Fill all 8 album pages with 15 stickers each. | 10
 
