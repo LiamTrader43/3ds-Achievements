@@ -272,28 +272,95 @@ const char *Update_AppVersion(void)
     return APP_VERSION;
 }
 
-void Update_Start(const char *appPath)
+// Sets up what the checks and downloads need (each part once): sockets, the TLS library's random
+// numbers, curl. 0, or what failed.
+static Result Setup(void)
+{
+    Result res;
+
+    if (s_socBuffer == NULL)
+        s_socBuffer = memalign(0x1000, SOC_BUFFER_SIZE);
+    if (s_socBuffer == NULL)
+        return ERROR_NO_MEMORY;
+    if (!s_socReady)
+    {
+        if (R_FAILED(res = socInit(s_socBuffer, SOC_BUFFER_SIZE)))
+            return res;
+        s_socReady = true;
+    }
+    if (!s_sslReady)
+    {
+        if (R_FAILED(res = sslcInit(0)))    // the TLS library's random numbers come from here
+            return res;
+        s_sslReady = true;
+    }
+    if (!s_curlReady)
+    {
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+            return ERROR_NO_CURL;
+        s_curlReady = true;
+    }
+    return 0;
+}
+
+// Starts CheckThread, forgetting what the last check found.
+static Result StartCheck(void)
 {
     s32 priority = 0x30;
 
-    if (envIsHomebrew())
-        FindAppPath(appPath);
-    s_socBuffer = memalign(0x1000, SOC_BUFFER_SIZE);
-    if (s_socBuffer == NULL || R_FAILED(socInit(s_socBuffer, SOC_BUFFER_SIZE)))
-        return;
-    s_socReady = true;
-    if (R_FAILED(sslcInit(0)))          // the TLS library's random numbers come from here
-        return;
-    s_sslReady = true;
-    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
-        return;
-    s_curlReady = true;
+    s_fileCount = 0;
+    s_checkParsed = 0;
+    s_checkResult = 0;
+    s_checkStatus = s_checkSize = 0;
+    s_error[0] = '\0';
+    memset(&s_release, 0, sizeof(s_release));
+    s_releaseParsed = s_appNewer = false;
+    s_releaseResult = 0;
+    s_releaseStatus = 0;
+    s_releaseError[0] = '\0';
 
     s_state = STATE_CHECKING;
     svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
     s_thread = threadCreate(CheckThread, NULL, STACK_SIZE, priority + 1, -2, false);
     if (s_thread == NULL)
+    {
         s_state = STATE_REPORTED;
+        return ERROR_THREAD;
+    }
+    return 0;
+}
+
+void Update_Start(const char *appPath)
+{
+    if (envIsHomebrew())
+        FindAppPath(appPath);
+    if (R_SUCCEEDED(Setup()))
+        StartCheck();
+}
+
+Result Update_Check(void)
+{
+    if (s_state == STATE_CHECKING || s_state == STATE_CHECKED)
+        return 0;                   // (one's running, or done and not reported yet: Update_Poll reports it)
+    Result res = Setup();
+    return R_SUCCEEDED(res) ? StartCheck() : res;
+}
+
+bool Update_Checking(void)
+{
+    return s_state == STATE_CHECKING || s_state == STATE_CHECKED;
+}
+
+Result Update_CheckResult(u32 *status)
+{
+    // The tree first (games and the store), then the release (the app).
+    if (R_FAILED(s_checkResult))
+    {
+        *status = s_checkStatus;
+        return s_checkResult;
+    }
+    *status = s_releaseStatus;
+    return s_releaseResult;
 }
 
 // Where f goes on the card: the store's files in /achievements/store, a game's in its folder in

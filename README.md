@@ -35,7 +35,7 @@ You need a 3DS with Luma3DS. The tracker relies on Luma's kernel extensions, so 
 3. Install `cias/achievements.cia` with FBI to get **3DS Achievements** on the HOME Menu, or use **Achievements** in the Homebrew Launcher instead.
 4. Open the app once after each boot to start the tracker. It keeps running after you leave the app. To have it start by itself whenever you turn on your 3DS, turn on **Start with the console** in the settings (see [Settings and themes](#settings-and-themes)).
 
-Since version 1.4.0, the app updates itself. When a new release is out, it offers to download and install it (the app and the tracker) and restarts into the new version. To update by hand instead, or from an older version, copy a newer zip over the old files and restart your 3DS. Your unlocks are kept either way.
+Since version 1.4.0, the app updates itself. When a new release is out, it offers to download and install it (the app and the tracker) and restarts into the new version. It checks each time you open it, and **Check for updates** in the settings looks again. To update by hand instead, or from an older version, copy a newer zip over the old files and restart your 3DS. Your unlocks are kept either way.
 
 ## Controls
 
@@ -75,7 +75,7 @@ In a game, press **R + A + Left** to pause and see your achievements (you can pi
 |---|---|
 | <img src="assets/screenshots/share.png" alt="The share screen: the image on the top screen, and on the bottom a QR code to scan with a phone, the link it opens, and A: Save to SD, B: Back" width="400"> | <img src="assets/screenshots/share-image.png" alt="The shared image: 3DS Achievements, the New Super Mario Bros. 2 icon in a gold frame over the game's art, its name, and a progress bar with 12/90" width="400"> |
 
-When you open the app on Wi-Fi, it checks this repository's `main` branch and asks before downloading new games, achievements or things for the store.
+When you open the app on Wi-Fi, it checks this repository's `main` branch and asks before downloading new games, achievements or things for the store. **Check for updates** in the settings looks again.
 
 Patches and mods can change how a game behaves, so while Luma's game patching is on, achievements are turned off for a game with a `code.bin`, `code.bps`, `code.ips`, `code.ups` or `romfs` folder in `/luma/titles/<TitleID>/`. The start banner tells you when this happens. To earn achievements anyway, for example with a mod you trust not to affect them, turn on **Patched games** in the settings (X). Your choice is saved, and it applies the next time you start a game.
 
@@ -90,6 +90,8 @@ Press X for the settings. **Tracker** turns the tracker on or off, **Start with 
 **Sounds** chooses how the app sounds as you move around and open things, and what you hear in games when a banner shows or you use the list: **Air** (the default: soft pops and airy whooshes), **Felt** (muted wooden taps), **Glass** (soft bell tones), **String** (plucked guitar strings) or **Chip** (square waves like an old handheld), or **Off**. Press A on it, pick one and you hear it straight away. Sounds need the 3DS's DSP firmware, `/3ds/dspfirm.cdc` on the SD card, which most setups already have (the DSP1 app makes it). Without it the app stays silent and the setting tells you the file is missing; games still play the sounds, since they don't need it.
 
 **Theme** opens the list of themes, with a picture of the highlighted one on the top screen: pick one with A and the app changes at once. Two come with the app: **Modern**, shown on this page, and **3DS**, which looks like the console's own System Settings and uses its system font. More are in the store, and you can [make your own](docs/creating-themes.md). The banners and the list in games take on the theme's look too.
+
+**Check for updates** shows what the last check found: **Up to date**, a newer version of the app, games or store items waiting to download, or that GitHub couldn't be reached. Press A on it to look again for a newer app and new or updated games; it offers whatever it finds, or says you're up to date.
 
 | Settings (X) | Choosing a theme |
 |---|---|

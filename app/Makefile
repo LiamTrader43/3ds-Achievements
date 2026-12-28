@@ -260,8 +260,10 @@ themes/%.theme: themes/%.elf
 		{ echo "$@: format in its header isn't THEME_FILE_FORMAT $(THEME_FORMAT) (themes/theme.ld)"; rm -f $@; false; }
 	@echo built ... $@
 
+# (Every header a theme can include counts: its own, the app's, and the ones shared with the tracker.)
 .SECONDEXPANSION:
-themes/%.elf: $$(wildcard themes/$$*/*.c) themes/module_rt.c themes/theme.ld $(wildcard source/*.h)
+themes/%.elf: $$(wildcard themes/$$*/*.c) $$(wildcard themes/$$*/*.h) themes/module_rt.c themes/theme.ld \
+              $(wildcard source/*.h) $(wildcard ../sysmodule/tracker/source/*.h)
 	@echo $(notdir $@)
 	@$(CC) $(THEME_CFLAGS) $(THEME_LDFLAGS) -o $@ $(filter %.c,$^) -lgcc
 

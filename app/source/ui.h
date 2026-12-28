@@ -103,7 +103,10 @@ typedef enum
     POPUP_HOTKEY_SET,               // they're saved (g_hotkey)
     POPUP_HOTKEY_FAILED,            // they couldn't be saved
     POPUP_HOTKEY_WARN,              // they could get in the way while playing (g_hotkeyChosen): A uses them anyway
-    POPUP_STORE_LOCKED              // the store item g_buyItem is locked: what unlocks it (Store_Lock)
+    POPUP_STORE_LOCKED,             // the store item g_buyItem is locked: what unlocks it (Store_Lock)
+    POPUP_CHECKING,                 // the settings' Check for updates: looking on GitHub (B closes it, the check goes on)
+    POPUP_UP_TO_DATE,               // it found nothing newer
+    POPUP_CHECK_FAILED              // it couldn't reach GitHub (g_popupResult, g_updateStatus); A tries again
 } Popup;
 
 extern Popup        g_popup;
@@ -254,7 +257,13 @@ void    Ui_Totals(UiTotals *t);
 // of the themes (MENU_THEMES), drawn like the settings: g_menu says which list is showing,
 // g_menuScroll its first line shown.
 enum { SETTING_TRACKER, SETTING_AUTOSTART, SETTING_PATCHED, SETTING_HOTKEY, SETTING_SCREENSHOTS, SETTING_THEME, SETTING_SOUNDS,
-       SETTING_COUNT };
+       SETTING_UPDATES, SETTING_COUNT };
+// What the last update check found (main.c), for the Check for updates line: a newer app
+// (g_appVersion), games or store files to download, GitHub not reached (g_popupResult's code then,
+// g_updateStatus GitHub's answer), or nothing. UPDATES_UNKNOWN: the network couldn't be set up.
+enum { UPDATES_UNKNOWN, UPDATES_CHECKING, UPDATES_CURRENT, UPDATES_APP, UPDATES_FILES, UPDATES_FAILED };
+extern int          g_updates;
+extern u32          g_updateStatus;
 extern bool         g_screenshots;          // the tracker saves a screenshot at each unlock (Tracker_Screenshots)
 extern u32          g_hotkey;               // the buttons that open the in-game list (hotkey.h)
 extern u32          g_hotkeyHeld;           // POPUP_HOTKEY: the buttons held now

@@ -68,6 +68,7 @@ static int PopupSound(void)
         case POPUP_NONE:
         case POPUP_DOWNLOADING:
         case POPUP_APP_DOWNLOADING:
+        case POPUP_CHECKING:
             return -1;
         case POPUP_COINS:
             return SOUND_COINS;
@@ -366,8 +367,9 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
     memset(g_tabs, 0, sizeof(g_tabs));
     if (settings)
     {
+        static const UiTab CHECK = { KEY_A, "A", "Check" };
         g_tabs[TAB_LEFT] = BACK;
-        g_tabs[TAB_RIGHT] = g_menu == MENU_SETTINGS ? CHANGE : USE;
+        g_tabs[TAB_RIGHT] = g_menu != MENU_SETTINGS ? USE : g_settingsItem == SETTING_UPDATES ? CHECK : CHANGE;
     }
     else if (sharing)
     {
@@ -585,6 +587,25 @@ static u64  s_hotkeySince;     // when the buttons held now were first held
 
 static void OpenHotkey(void);
 static void SaveHotkey(u32 keys);
+
+// The settings' Check for updates, or Retry after it failed: GitHub is asked again, and
+// POPUP_CHECKING shows until Update_Poll reports what it found (the main loop).
+static void CheckForUpdates(void)
+{
+    Result res = Update_Check();
+    g_updateStatus = 0;
+    if (R_FAILED(res))
+    {
+        g_popup = POPUP_CHECK_FAILED;
+        g_popupResult = res;
+        g_updates = UPDATES_FAILED;
+    }
+    else
+    {
+        g_popup = POPUP_CHECKING;
+        g_updates = UPDATES_CHECKING;
+    }
+}
 static bool ChooseHotkey(u32 down, u32 held, u32 up);
 
 static void ChangeSetting(int i)
@@ -624,6 +645,11 @@ static void ChangeSetting(int i)
         Tracker_SetScreenshots(!g_screenshots);
         g_screenshots = Tracker_Screenshots();          // what was actually saved
         PlayLater(g_screenshots ? SOUND_TOGGLE_ON : SOUND_TOGGLE_OFF);
+    }
+    else if (i == SETTING_UPDATES)
+    {
+        CheckForUpdates();
+        PlayLater(SOUND_SELECT);
     }
 }
 
@@ -851,6 +877,7 @@ int main(int argc, char **argv)
 
     // (The Homebrew Launcher passes the .3dsx's path. Store files that aren't here yet are fetched.)
     Update_Start(argc > 0 ? argv[0] : NULL);
+    g_updates = Update_Checking() ? UPDATES_CHECKING : UPDATES_UNKNOWN;
     Sound_Init();                   // (not in the benchmark: it stays silent)
 #endif
 
@@ -979,10 +1006,16 @@ int main(int argc, char **argv)
             break;
         }
 
-        // A newer app is offered first; new achievements after it, if it's put off.
-        if (g_popup == POPUP_NONE && !sharing && !settings && Update_Poll(&g_newGames, &g_updatedGames, &g_storeFiles, &g_appVersion))
+        // A newer app is offered first; new achievements after it, if it's put off. A check asked for
+        // in the settings (POPUP_CHECKING) also says when there's nothing new, or GitHub couldn't be reached.
+        bool checkAsked = g_popup == POPUP_CHECKING;
+        if ((checkAsked || (g_popup == POPUP_NONE && !sharing)) &&
+            Update_Poll(&g_newGames, &g_updatedGames, &g_storeFiles, &g_appVersion))
         {
-            bool games = g_newGames + g_updatedGames + g_storeFiles > 0;
+            bool   games = g_newGames + g_updatedGames + g_storeFiles > 0;
+            Result checked = Update_CheckResult(&g_updateStatus);
+            g_updates = g_appVersion != NULL ? UPDATES_APP : games ? UPDATES_FILES
+                      : R_FAILED(checked) ? UPDATES_FAILED : UPDATES_CURRENT;
             if (g_appVersion != NULL)
             {
                 g_popup = POPUP_APP_UPDATE;
@@ -990,7 +1023,16 @@ int main(int argc, char **argv)
             }
             else if (games)
                 g_popup = POPUP_UPDATE;
+            else if (checkAsked)
+            {
+                g_popup = R_FAILED(checked) ? POPUP_CHECK_FAILED : POPUP_UP_TO_DATE;
+                g_popupResult = checked;
+            }
             redrawTop = 2;
+            if (settings)
+                redraw = 2;                 // (the Check for updates line says what it found)
+            if (g_popup != POPUP_NONE && g_popup != POPUP_CHECKING)
+                down &= KEY_TOUCH;          // a button pressed this frame was for what was showing, not this popup
         }
 
         if (sharing)
@@ -1028,7 +1070,11 @@ int main(int argc, char **argv)
                 if (R_FAILED(res))
                     g_popup = POPUP_UPDATE_FAILED;
                 else
+                {
                     ClosePopup();
+                    if (g_updates == UPDATES_FILES)
+                        g_updates = UPDATES_CURRENT;
+                }
                 g_popupResult = res;
 
                 // Whatever arrived shows up right away: games, and what the store sells (a bought
@@ -1140,6 +1186,30 @@ int main(int argc, char **argv)
             {
                 OpenHotkey();
                 redrawTop = 2;
+            }
+        }
+        else if (g_popup == POPUP_CHECKING)
+        {
+            if (down & KEY_B)               // hidden: the check goes on, and offers anything it finds
+            {
+                ClosePopup();
+                redrawTop = 2;
+                PlayLater(SOUND_BACK);
+            }
+        }
+        else if (g_popup == POPUP_CHECK_FAILED)
+        {
+            if (down & KEY_A)               // try again
+            {
+                CheckForUpdates();
+                PlayLater(SOUND_SELECT);
+                redraw = 2;
+            }
+            else if (down & KEY_B)
+            {
+                ClosePopup();
+                redrawTop = 2;
+                PlayLater(SOUND_BACK);
             }
         }
         else if (g_popup != POPUP_NONE)
@@ -1946,8 +2016,8 @@ int main(int argc, char **argv)
 #ifdef BENCH
             Bench_DrawStart();
 #endif
+            g_settingsOpen = settings, g_settingsItem = settingItem;     // (before: the prompts follow the line)
             SetTabs(settings, sharing, details, game, heroFor == game);
-            g_settingsOpen = settings, g_settingsItem = settingItem;
             Draw_Begin(topMode, bottomMode);
             if (sharing)
             {

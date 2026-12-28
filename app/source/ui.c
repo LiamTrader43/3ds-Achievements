@@ -75,6 +75,8 @@ const char *g_appVersion;
 bool        g_appChanged;
 bool        g_trackerNotRestarted;
 bool        g_canRestart;
+int         g_updates;
+u32         g_updateStatus;
 
 int         g_menu;
 int         g_menuScroll;
@@ -287,6 +289,21 @@ void Ui_PopupText(PopupText *t)
                 Line(t, "Choose it in the settings (X).");
             break;
         }
+        case POPUP_CHECKING:
+            // No buttons (themes show a B button only beside an A one): B only hides it, and the check
+            // goes on and offers what it finds.
+            t->title = "Checking for updates";
+            Line(t, "Looking on GitHub for a newer app and new games.");
+            Line(t, "B hides this, and the check keeps going.");
+            t->buttonA = NULL;
+            break;
+        case POPUP_UP_TO_DATE:
+            t->title = "You're up to date";
+            t->emphasizeFirst = true;
+            snprintf(t->lineText, sizeof(t->lineText), "Version %s is the newest.", Update_AppVersion());
+            Line(t, t->lineText);
+            Line(t, "Your games and the store are up to date too.");
+            break;
         case POPUP_AUTOSTART_ON:
             t->title = "Starts with your 3DS";
             t->emphasizeFirst = true;
@@ -489,11 +506,26 @@ void Ui_PopupText(PopupText *t)
                 Line(t, "/achievements/autostart.log says more.");
             }
             break;
+        case POPUP_CHECK_FAILED:
+            t->title = "Couldn't check for updates";
+            if (g_updateStatus == 403 || g_updateStatus == 429)
+            {
+                Line(t, "GitHub limits how often it can be asked.");
+                Line(t, "Try again in a while.");
+            }
+            else
+            {
+                Line(t, "GitHub couldn't be reached.");
+                Line(t, "Check your internet connection and try again.");
+            }
+            Line(t, "/achievements/update.log says more.");
+            t->buttonA = "Retry", t->buttonB = "Close";
+            break;
         default:        // POPUP_UPDATE_FAILED
             t->title = "Download failed";
             Line(t, "Your achievements and progress are unchanged.");
-            Line(t, "It will offer the download again next time you open");
-            Line(t, "the app. Check your internet connection.");
+            Line(t, "Check your internet connection, then try again");
+            Line(t, "with Check for updates in the settings (X).");
             break;
     }
 }
@@ -768,6 +800,52 @@ void Ui_Setting(int i, UiSetting *s)
                 "The app can't play them: /3ds/dspfirm.cdc is missing (DSP1 makes it). Games still can." :
                 "Sounds in the app, and in games on the banners and the list. A shows the choices.";
             return;
+        case SETTING_UPDATES:
+        {
+            // What the last check found; A always checks again (and offers what it finds).
+            static char value[24], text[112];
+            s->name = "Check for updates";
+            s->value = value;
+            s->description = text;
+            switch (g_updates)
+            {
+                case UPDATES_CHECKING:
+                    s->on = false;
+                    s->value = "Checking...";
+                    s->description = "Looking on GitHub for a newer app, and for new or updated games.";
+                    break;
+                case UPDATES_CURRENT:
+                    s->on = true;
+                    s->value = "Up to date";
+                    snprintf(text, sizeof(text), "Version %s is the newest. A looks again for a newer app and games.",
+                             Update_AppVersion());
+                    break;
+                case UPDATES_APP:
+                    s->on = true;
+                    snprintf(value, sizeof(value), "%s is out", g_appVersion != NULL ? g_appVersion : "?");
+                    snprintf(text, sizeof(text), "A newer app is out (you have %s). A checks again and offers it.",
+                             Update_AppVersion());
+                    break;
+                case UPDATES_FILES:
+                    s->on = true;
+                    s->value = "Available";
+                    s->description = "New or updated games or store items are waiting. A checks again and offers them.";
+                    break;
+                case UPDATES_FAILED:
+                    s->on = false;
+                    s->value = "Couldn't check";
+                    s->description = g_updateStatus == 403 || g_updateStatus == 429 ?
+                        "GitHub is limiting checks for now. A tries again: wait a while first." :
+                        "GitHub couldn't be reached. Check your internet connection; A tries again.";
+                    break;
+                default:        // UPDATES_UNKNOWN
+                    s->on = false;
+                    s->value = "Not checked";
+                    s->description = "The app couldn't connect to the internet when it opened. A tries now.";
+                    break;
+            }
+            return;
+        }
         default:
         {
             static char text[96];

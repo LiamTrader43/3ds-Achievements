@@ -1,18 +1,30 @@
 #ifndef UPDATE_H
 #define UPDATE_H
 
-// Checks GitHub when the app opens: the repo's main branch for new games or achievements and
-// for the store's files (/achievements/store, store.h: what's for sale and its themes), and
-// its latest release for a newer version of the app. Downloads from the branch only ever write
-// definitions.txt, hero.bin, trophy.bin, icons.bin, version.txt and store/<name>.bin (progress is left
-// alone); an app update replaces the tracker's .cxi and the app itself, and brings the store
-// files in the release zip.
+// Checks GitHub when the app opens, and again from the settings: the repo's main branch for new
+// games or achievements and for the store's files (/achievements/store, store.h: what's for sale
+// and its themes), and its latest release for a newer version of the app. Downloads from the
+// branch only ever write a game's files (definitions.txt, hero.bin, trophy.bin, icons.bin,
+// version.txt, title.smdh) and the store's (progress is left alone); an app update replaces the
+// tracker's .cxi and the app itself, and brings the store files in the release zip.
 
 #include <3ds.h>
 
 // Starts the check in the background. appPath is where the running .3dsx was opened from
 // (argv[0]), or NULL; it's only used when the app runs as a .3dsx, not as the CIA.
 void        Update_Start(const char *appPath);
+
+// Checks again (the settings' Check for updates), setting up the network again if that failed
+// when the app opened. Update_Poll reports it like the first. 0, or why it couldn't start. While
+// a check is running (or done and not reported yet), it starts nothing: Update_Poll reports that one.
+Result      Update_Check(void);
+
+// Whether a check is running, or done and not reported yet by Update_Poll.
+bool        Update_Checking(void);
+
+// After Update_Poll: whether the check reached GitHub. 0, or the first thing that failed, with
+// GitHub's answer in *status (0 if there was none; 403 or 429 when it's limiting checks).
+Result      Update_CheckResult(u32 *status);
 
 // True once, when the check has finished. Then newGames and updatedGames count the games with
 // files to download, storeFiles the store's files to download (new or changed), and appVersion

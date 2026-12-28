@@ -1090,9 +1090,12 @@ static void DrawSettingsBottom(int item)
         Ui_Setting(i, &set);
         if (i == item)
             Draw_RoundRing(GFX_BOTTOM, SELECT_X, y, SELECT_W, BOX_H, SELECT_RADIUS, SELECT_LINE, WHITE, 16);
-        // Choices (a theme, the buttons, a sound set) in yellow, on/off in green/red.
-        bool choice = g_menu != MENU_SETTINGS || i == SETTING_THEME || i == SETTING_HOTKEY || (i == SETTING_SOUNDS && set.on);
-        Color value = choice ? HINT : set.on ? GREEN : RED;
+        // Choices (a theme, the buttons, a sound set) in yellow, on/off in green/red. Check for
+        // updates: up to date green, something to get yellow, a check under way grey.
+        bool choice = g_menu != MENU_SETTINGS || i == SETTING_THEME || i == SETTING_HOTKEY || (i == SETTING_SOUNDS && set.on) ||
+                      (i == SETTING_UPDATES && (g_updates == UPDATES_APP || g_updates == UPDATES_FILES));
+        Color value = choice ? HINT : g_menu == MENU_SETTINGS && i == SETTING_UPDATES && g_updates == UPDATES_CHECKING ? GREY
+                    : set.on ? GREEN : RED;
         int vx = BOTTOM_WIDTH - MARGIN - 4 - Draw_TextWidth(set.value, 1);
         Draw_Text(GFX_BOTTOM, vx, y + 6, 1, value, set.value, 0);
         Draw_Text(GFX_BOTTOM, BOX_LEFT + 8, y + 6, 1, WHITE, set.name, 0);
