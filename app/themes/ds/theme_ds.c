@@ -61,6 +61,10 @@ static bool HasPlayTime(void)       // play time from the 3DS's play log (theme 
 {
     return theme_api->version >= 13 && theme_api->size >= THEME_API_SIZE_13;
 }
+static bool HasScrollPixels(void)   // the settings' scroll in pixels (theme API 14)
+{
+    return theme_api->version >= 14 && theme_api->size >= THEME_API_SIZE_14;
+}
 #define API_FIELD(name)     (*theme_api->name)
 #else                               // built into the app (e.g. a PC harness)
 static bool HasMissable(void)
@@ -92,6 +96,10 @@ static bool HasPreviews(void)
     return true;
 }
 static bool HasPlayTime(void)
+{
+    return true;
+}
+static bool HasScrollPixels(void)
 {
     return true;
 }
@@ -1621,18 +1629,25 @@ static void DrawSettingsBottom(int item)
 {
     DrawPaper(GFX_BOTTOM, 0, SCREEN_HEIGHT);
     const int count = Ui_MenuCount();
+    // Scrolled in pixels where the app says so (theme API 14: a drag moves the buttons with the
+    // stylus), else by whole lines; inside the list like the achievements.
+    const int scroll = HasScrollPixels() ? API_FIELD(g_menuScrollPixels) : g_menuScroll * ITEM_PITCH;
     DrawTitle(Ui_MenuTitle(), NULL);
-    for (int i = g_menuScroll; i < count && i < g_menuScroll + LIST_ROWS; i++)
+    Draw_ClipRows(STRIP_H + 1, LIST_TOP + LIST_ROWS * ITEM_PITCH);
+    for (int i = scroll / ITEM_PITCH; i < count; i++)
     {
         UiSetting set;
+        int y = LIST_TOP + i * ITEM_PITCH - scroll;
+        if (y >= TAB_Y)
+            break;
         Ui_Setting(i, &set);
-        int y = LIST_TOP + (i - g_menuScroll) * ITEM_PITCH;
         DrawButton(GFX_BOTTOM, ITEM_X, y, ITEM_W, ITEM_H, i == item);
         Draw_Text(GFX_BOTTOM, ITEM_X + 14, y + (ITEM_H - LINE_H) / 2, 1, INK, set.name, 0);
         int bw = Draw_TextWidth(set.value, 1) + 10;
         if (set.value[0] != '\0')
             DrawBadge(GFX_BOTTOM, ITEM_X + ITEM_W - 12 - bw, y + (ITEM_H - 15) / 2, set.value, set.on ? ACCENT : FAINT);
     }
+    Draw_ClipRows(0, SCREEN_HEIGHT);
     if (count > LIST_ROWS)
         DrawPage(item + 1, count);
     DrawTabs();

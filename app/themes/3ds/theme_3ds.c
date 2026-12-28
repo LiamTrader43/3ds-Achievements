@@ -1569,11 +1569,17 @@ static void DrawSettingsBottom(int item)
     const int count = Ui_MenuCount();
     CentredText(GFX_BOTTOM, LIST_TITLE_Y, 1, TITLE, Ui_MenuTitle());
     Draw_RoundRect(GFX_BOTTOM, LIST_PANEL_X, LIST_PANEL_Y, LIST_PANEL_W, LIST_PANEL_H, 10, PANEL);
-    for (int i = g_menuScroll; i < count && i < g_menuScroll + LIST_ROWS; i++)
+    // Scrolled in pixels (g_menuScrollPixels: a drag moves the buttons with the stylus), inside the
+    // panel like the achievements.
+    const int scroll = g_menuScrollPixels;
+    Draw_ClipRows(LIST_PANEL_Y + 2, LIST_TOP + LIST_ROWS * ITEM_PITCH - 1);
+    for (int i = scroll / ITEM_PITCH; i < count; i++)
     {
         UiSetting set;
+        int y = LIST_TOP + i * ITEM_PITCH - scroll;
+        if (y >= LIST_PANEL_Y + LIST_PANEL_H)
+            break;
         Ui_Setting(i, &set);
-        int y = LIST_TOP + (i - g_menuScroll) * ITEM_PITCH;
         DrawButton(GFX_BOTTOM, ITEM_X, y, ITEM_W, ITEM_H, ITEM_RADIUS);
         if (i == item)
             DrawCursor(GFX_BOTTOM, ITEM_X, y, ITEM_W, ITEM_H, ITEM_RADIUS);
@@ -1582,6 +1588,7 @@ static void DrawSettingsBottom(int item)
         if (set.value[0] != '\0')
             DrawBadge(GFX_BOTTOM, ITEM_X + ITEM_W - 10 - bw, y + (ITEM_H - 15) / 2, set.value, set.on ? BADGE : BADGE_OFF);
     }
+    Draw_ClipRows(0, SCREEN_HEIGHT);
     if (count > LIST_ROWS)
         DrawPage(GFX_BOTTOM, BOTTOM_WIDTH / 2, BAR_Y, item + 1, count);
     DrawTabs();

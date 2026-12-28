@@ -39,6 +39,8 @@ extern const Theme THEME_STARCHART;
 #define HAS_PREVIEWS        (theme_api->version >= 12 && theme_api->size >= THEME_API_SIZE_12)   // pictures of the themes
 #define API12(name)         (theme_api->name)
 #define HAS_PLAY_TIME       (theme_api->version >= 13 && theme_api->size >= THEME_API_SIZE_13)   // play time from the 3DS's play log
+#define HAS_SCROLL_PIXELS   (theme_api->version >= 14 && theme_api->size >= THEME_API_SIZE_14)   // the settings' scroll in pixels
+#define MENU_SCROLL_PIXELS  (*theme_api->g_menuScrollPixels)
 #define API13(name)         (theme_api->name)
 #else
 #define HAS_SECTIONS        true
@@ -47,6 +49,8 @@ extern const Theme THEME_STARCHART;
 #define HAS_PREVIEWS        true
 #define API12(name)         name
 #define HAS_PLAY_TIME       true
+#define HAS_SCROLL_PIXELS   true
+#define MENU_SCROLL_PIXELS  g_menuScrollPixels
 #define API13(name)         name
 #endif
 #ifdef STAR_NO_SECTIONS                 // (a PC test: as in an app without them)
@@ -2947,18 +2951,24 @@ static void DrawSettingsTop(int item)
 static void DrawSettingsBottom(int item)
 {
     const int count = Ui_MenuCount();
+    // Scrolled in pixels where the app says so (theme API 14: a drag moves the rows with the
+    // stylus), else by whole lines.
+    const int scroll = HAS_SCROLL_PIXELS ? MENU_SCROLL_PIXELS : g_menuScroll * ROW_PITCH;
     Surf s = BottomCanvas();
-    for (int i = g_menuScroll; i < count && i < g_menuScroll + LIST_ROWS; i++)
-        Compose(i == item, ROW_X, LIST_TOP + (i - g_menuScroll) * ROW_PITCH, CLIP_TOP, CLIP_BOTTOM);
+    for (int i = scroll / ROW_PITCH; i < count && LIST_TOP + i * ROW_PITCH - scroll < CLIP_BOTTOM; i++)
+        Compose(i == item, ROW_X, LIST_TOP + i * ROW_PITCH - scroll, CLIP_TOP, CLIP_BOTTOM);
     DrawTabs(&s);
     ShowBottom();
 
     Draw_Text(GFX_BOTTOM, 12, 5, 1, WHITE, Ui_MenuTitle(), 0);
-    for (int i = g_menuScroll; i < count && i < g_menuScroll + LIST_ROWS; i++)
+    Draw_ClipRows(CLIP_TOP, CLIP_BOTTOM);
+    for (int i = scroll / ROW_PITCH; i < count; i++)
     {
         UiSetting set;
+        int y = LIST_TOP + i * ROW_PITCH - scroll, right = ROW_X + ROW_W - 10;
+        if (y >= CLIP_BOTTOM)
+            break;
         Ui_Setting(i, &set);
-        int y = LIST_TOP + (i - g_menuScroll) * ROW_PITCH, right = ROW_X + ROW_W - 10;
         if (set.value[0] != '\0')
         {
             int bw = BadgeWidth(set.value);
@@ -2970,6 +2980,7 @@ static void DrawSettingsBottom(int item)
         Draw_Text(GFX_BOTTOM, ROW_X + 12, y + 8, 1, WHITE, name, 0);
         Ui_DrawWrapped(GFX_BOTTOM, ROW_X + 12, y + 25, ROW_W - 24, LINE_H, SOFT, set.description, 2);
     }
+    Draw_ClipRows(0, SCREEN_HEIGHT);
     if (count > LIST_ROWS)
         DrawPage(item + 1, count);
     DrawTabsText();

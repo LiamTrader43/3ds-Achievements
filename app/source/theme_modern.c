@@ -1071,17 +1071,21 @@ static void DrawShareBottom(void)
 }
 
 // The settings (X) on the bottom screen: a box each, like the achievements', with its name, its
-// value (on green, off red) and what it does; the highlighted one outlined.
+// value (on green, off red) and what it does; the highlighted one outlined. Scrolled in pixels
+// (g_menuScrollPixels), so a drag moves the boxes with the stylus.
 static void DrawSettingsBottom(int item)
 {
-    const int count = Ui_MenuCount(), rows = LIST_H / BOX_H;
+    const int count = Ui_MenuCount(), rows = LIST_H / BOX_H, scroll = g_menuScrollPixels;
     Draw_Gradient(GFX_BOTTOM, 0, SCREEN_HEIGHT, BG_TOP, BG_BOTTOM);
     Draw_Text(GFX_BOTTOM, MARGIN, 5, 1, WHITE, Ui_MenuTitle(), 0);
-    for (int i = g_menuScroll; i < count && i < g_menuScroll + rows; i++)
+    Draw_ClipRows(PROGRESS_H, PROGRESS_H + rows * BOX_H);
+    for (int i = scroll / BOX_H; i < count; i++)
     {
         UiSetting set;
+        int y = PROGRESS_H + i * BOX_H - scroll;
+        if (y >= PROGRESS_H + rows * BOX_H)
+            break;
         Ui_Setting(i, &set);
-        int y = PROGRESS_H + (i - g_menuScroll) * BOX_H;
         if (i == item)
             Draw_RoundRing(GFX_BOTTOM, SELECT_X, y, SELECT_W, BOX_H, SELECT_RADIUS, SELECT_LINE, WHITE, 16);
         // Choices (a theme, the buttons, a sound set) in yellow, on/off in green/red.
@@ -1093,8 +1097,9 @@ static void DrawSettingsBottom(int item)
         Ui_DrawWrapped(GFX_BOTTOM, BOX_LEFT + 8, y + 24, BOTTOM_WIDTH - MARGIN - 4 - (BOX_LEFT + 8), LINE_H + 2, GREY,
                        set.description, 2);
     }
+    Draw_ClipRows(0, SCREEN_HEIGHT);
     if (count > rows)
-        DrawScrollbar(GFX_BOTTOM, 3, PROGRESS_H + 2, rows * BOX_H - 4, rows * BOX_H, g_menuScroll * BOX_H, count * BOX_H);
+        DrawScrollbar(GFX_BOTTOM, 3, PROGRESS_H + 2, rows * BOX_H - 4, rows * BOX_H, scroll, count * BOX_H);
     DrawPrompts();
 }
 

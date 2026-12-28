@@ -160,7 +160,7 @@ The app has the words ready, so your theme says the right thing even about featu
 
 - **Prompts:** `g_tabs[TAB_LEFT]` and `g_tabs[TAB_RIGHT]` say what buttons do now, like "B" and "Back". Draw both in the bottom corners, skip one whose `key` is 0, and show `g_tabPressed` as pressed.
 - **Messages:** `Ui_PopupText` gives a title, up to four lines, maybe an error code, a progress bar and the buttons.
-- **Settings:** `Ui_MenuTitle()`, `Ui_MenuCount()` lines from `g_menuScroll` on, and `Ui_Setting(i, &s)` for each one's name, value and description. The same function shows the lists of themes and sounds.
+- **Settings:** `Ui_MenuTitle()`, `Ui_MenuCount()` lines scrolled by `g_menuScrollPixels` (from theme API 14; before it, from line `g_menuScroll` on), and `Ui_Setting(i, &s)` for each one's name, value and description. The same function shows the lists of themes and sounds.
 - **Sharing:** `Share_View` says what state it's in, with the image and the QR code.
 
 ## Drawing

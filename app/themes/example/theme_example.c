@@ -560,20 +560,27 @@ static void DrawSettingsTop(int item)
     Ui_DrawWrapped(GFX_TOP, x, y + 20, w, LINE_H + 3, SOFT, s.description, 6);
 }
 
+// The settings' lines, scrolled in pixels (g_menuScrollPixels, theme API 14) so a drag moves them with
+// the stylus, clipped like the achievements.
 static void DrawSettingsBottom(int item)
 {
+    const int scroll = g_menuScrollPixels;
     StartBottom(Ui_MenuTitle(), NULL);
-    for (int k = 0; k < LIST_ROWS && g_menuScroll + k < Ui_MenuCount(); k++)
+    Draw_ClipRows(LIST_TOP, LIST_TOP + LIST_ROWS * ROW_PITCH);
+    for (int i = scroll / ROW_PITCH; i < Ui_MenuCount(); i++)
     {
         UiSetting s;
         char line[64];
-        int  i = g_menuScroll + k, y = LIST_TOP + k * ROW_PITCH;
+        int  y = LIST_TOP + i * ROW_PITCH - scroll;
+        if (y >= LIST_TOP + LIST_ROWS * ROW_PITCH)
+            break;
         Ui_Setting(i, &s);
         DrawRow(y, i == item);
         int right = RightText(GFX_BOTTOM, ROW_RIGHT, y + 14, s.on ? ACCENT : SOFT, s.value);
         Ui_Ellipsize(line, sizeof(line), s.name, right - 8 - (MARGIN + 10));
         Draw_Text(GFX_BOTTOM, MARGIN + 10, y + 14, 1, TEXT, line, 0);
     }
+    Draw_ClipRows(0, SCREEN_HEIGHT);
     DrawPrompts();
 }
 
