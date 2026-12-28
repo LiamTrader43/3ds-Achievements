@@ -65,6 +65,10 @@ static bool HasScrollPixels(void)   // the settings' scroll in pixels (theme API
 {
     return theme_api->version >= 14 && theme_api->size >= THEME_API_SIZE_14;
 }
+static bool HasPartsView(void)      // an achievement's parts scroll in its full view (theme API 15)
+{
+    return theme_api->version >= 15 && theme_api->size >= THEME_API_SIZE_15;
+}
 #define API_FIELD(name)     (*theme_api->name)
 #else                               // built into the app (e.g. a PC harness)
 static bool HasMissable(void)
@@ -100,6 +104,10 @@ static bool HasPlayTime(void)
     return true;
 }
 static bool HasScrollPixels(void)
+{
+    return true;
+}
+static bool HasPartsView(void)
 {
     return true;
 }
@@ -844,8 +852,22 @@ static void DrawList(int game, int scroll, bool loaded)
     DrawTabs();
 }
 
-// An achievement done in parts, under its description: how many are done, then each part, green
-// when done (two columns when one isn't enough; "and N more" past the room).
+// Which of achievement i's parts show, in rows lines from top (theme API 15: the app scrolls them past
+// the room), else the first ones: true when the last one shown is to say how many more there are.
+static bool PartsShown(int i, int parts, int rows, int top, int line, PartsView *v)
+{
+    if (HasPartsView())
+    {
+        API_FIELD(Ui_PartsView)(i, rows, top, line, v);
+        return false;
+    }
+    PartsView_Make(parts, rows, 0, v);
+    return v->lines > v->rows;
+}
+
+// An achievement done in parts, under its description: how many are done, then each part, bright when done
+// (two columns when one isn't enough, left to right; past the room they scroll, with which ones show
+// at the right of the heading).
 static void DrawParts(int i, int x, int y, int width, int bottom)
 {
     char text[64];
@@ -853,22 +875,27 @@ static void DrawParts(int i, int x, int y, int width, int bottom)
 
     snprintf(text, sizeof(text), "Parts: %d of %d done", PartsDone(i), parts);
     Draw_Text(GFX_BOTTOM, x, y, 1, INK, text, 0);
-    y += line + 2;
-    int rows = (bottom - y) / line;
+    int top = y + line + 2, rows = (bottom - top) / line;
     if (rows < 1)
         return;
-    int columns = parts > rows ? 2 : 1;
-    int shown = parts < rows * columns ? parts : rows * columns;
-    int perColumn = (shown + columns - 1) / columns, columnW = width / columns;
-    for (int k = 0; k < shown; k++)
+    PartsView v;
+    bool more = PartsShown(i, parts, rows, top, line, &v);
+    if (!more && v.lines > v.rows)
     {
-        bool more = k == shown - 1 && shown < parts;
-        if (more)
-            snprintf(text, sizeof(text), "and %d more", parts - k);
+        snprintf(text, sizeof(text), "%d-%d of %d", v.first + 1, v.first + v.count, parts);
+        Draw_Text(GFX_BOTTOM, x + width - Draw_TextWidth(text, 1), y, 1, SOFT, text, 0);
+    }
+    int columnW = width / v.columns;
+    for (int k = 0; k < v.count; k++)
+    {
+        int  part = first + v.first + k;
+        bool last = more && k == v.count - 1;
+        if (last)
+            snprintf(text, sizeof(text), "and %d more", parts - v.first - k);
         else
-            Ui_Ellipsize(text, sizeof(text), API_FIELD(g_partNames)[first + k], columnW - 8);
-        Draw_Text(GFX_BOTTOM, x + (k / perColumn) * columnW, y + (k % perColumn) * line, 1,
-                  !more && API_FIELD(g_partDone)[first + k] ? GOOD : SOFT, text, 0);
+            Ui_Ellipsize(text, sizeof(text), API_FIELD(g_partNames)[part], columnW - 8);
+        Draw_Text(GFX_BOTTOM, x + (k % v.columns) * columnW, top + (k / v.columns) * line, 1,
+                  !last && API_FIELD(g_partDone)[part] ? GOOD : SOFT, text, 0);
     }
 }
 

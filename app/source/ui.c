@@ -28,6 +28,9 @@ uint8_t     g_partsDone[MAX_ACHIEVEMENTS];
 uint8_t     g_partsTotal[MAX_ACHIEVEMENTS];
 uint16_t    g_partFirst[MAX_ACHIEVEMENTS];
 const char *g_partNames[MAX_ACHIEVEMENTS];
+int         g_partsScroll;
+static int  s_partsFor = -1;               // the achievement Ui_PartsView last laid out (s_partsShown)
+static UiPartsShown s_partsShown;
 bool        g_partDone[MAX_ACHIEVEMENTS];
 uint32_t    g_measured[MAX_ACHIEVEMENTS];
 uint32_t    g_measuredTarget[MAX_ACHIEVEMENTS];
@@ -810,4 +813,26 @@ int Ui_Battery(bool *charging)
     if (charging != NULL)
         *charging = charge;
     return level;
+}
+
+void Ui_PartsView(int i, int rows, int top, int lineHeight, PartsView *v)
+{
+    PartsView_Make(i >= 0 && i < MAX_ACHIEVEMENTS ? g_partsTotal[i] : 0, rows, g_partsScroll, v);
+    g_partsScroll = v->scroll;
+    s_partsFor = i;
+    s_partsShown = (UiPartsShown){ v->rows, v->lines, top, lineHeight > 0 ? lineHeight : 1 };
+}
+
+bool Ui_PartsShown(int i, UiPartsShown *shown)
+{
+    if (i != s_partsFor || i < 0)
+        return false;
+    *shown = s_partsShown;
+    return true;
+}
+
+void Ui_PartsForget(void)
+{
+    s_partsFor = -1;
+    g_partsScroll = 0;
 }

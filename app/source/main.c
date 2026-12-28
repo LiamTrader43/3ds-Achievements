@@ -330,6 +330,7 @@ typedef struct
     const Theme *theme;
     int  game, scroll, selected, count, tabPressed;
     int  coins, owned;                      // the store's Play Coins and items bought
+    int  partsScroll;                       // the full view's parts (g_partsScroll)
     bool details, loaded, picking;
 } BottomView;
 
@@ -395,7 +396,14 @@ static void SetTabs(bool settings, bool sharing, bool details, int game, bool lo
     else if (g_picking)
         g_tabs[TAB_RIGHT] = OPEN;
     else if (details)
+    {
+        // An achievement with more parts than fit: R shows the next ones (back to the first from the last).
+        static const UiTab MORE = { KEY_R, "R", "More parts" }, FIRST = { KEY_R, "R", "First parts" };
+        UiPartsShown parts;
         g_tabs[TAB_LEFT] = BACK;
+        if (Ui_PartsShown(g_selected, &parts) && parts.lines > parts.rows)
+            g_tabs[TAB_RIGHT] = g_partsScroll >= parts.lines - parts.rows ? FIRST : MORE;
+    }
     else if (Ui_IsStore(game))
     {
         if (g_theme->gameList && !Ui_Sections())   // (the Store section: B goes nowhere)
@@ -1580,14 +1588,60 @@ int main(int argc, char **argv)
                 if (g_selected != was)
                 {
                     scroll = Clamp(ScrollToShow(scroll, game), 0, MaxScroll(game));
+                    Ui_PartsForget();           // its parts from the first
                     redrawBottom = 2;
                     PlayLater(SOUND_TICK);
                 }
                 else if (down & (KEY_UP | KEY_DOWN))
                     PlayLater(SOUND_BUMP);
-                if (down & (KEY_B | KEY_TOUCH))
+
+                // More parts than fit (Ui_PartsView): L/R or Left/Right show the page before or after,
+                // R on the last goes back to the first (its prompt says so), and the stylus drags them
+                // line by line. A tap (a touch that hardly moves) goes back to the list.
+                UiPartsShown parts;
+                bool scrolls = Ui_PartsShown(g_selected, &parts) && parts.lines > parts.rows;
+                int  most = scrolls ? parts.lines - parts.rows : 0, partsWas = g_partsScroll;
+                int  page = ((dir & KEY_RIGHT) || (down & KEY_R) ? 1 : 0) - ((dir & KEY_LEFT) || (down & KEY_L) ? 1 : 0);
+                if (scrolls && page != 0)
+                {
+                    if ((down & KEY_R) && g_partsScroll >= most)
+                        g_partsScroll = 0;
+                    else
+                        g_partsScroll = Clamp(g_partsScroll + page * parts.rows, 0, most);
+                    if (g_partsScroll == partsWas && (down & (KEY_LEFT | KEY_RIGHT | KEY_L | KEY_R)))
+                        PlayLater(SOUND_BUMP);
+                }
+                bool back = (down & KEY_B) != 0;
+                if ((down & KEY_TOUCH) || ((held & KEY_TOUCH) && touchActive))
+                {
+                    touchPosition touch;
+                    hidTouchRead(&touch);
+                    if (down & KEY_TOUCH)
+                    {
+                        touchActive = true;
+                        touchMoved = false;
+                        touchY = touch.py;
+                        touchScroll = g_partsScroll;
+                    }
+                    if (abs(touch.py - touchY) > TAP_SLOP)
+                        touchMoved = true;
+                    if (touchMoved && scrolls)
+                        g_partsScroll = Clamp(touchScroll + (touchY - touch.py) / parts.lineHeight, 0, most);
+                }
+                if ((up & KEY_TOUCH) && touchActive)
+                {
+                    touchActive = false;
+                    back = back || !touchMoved;
+                }
+                if (g_partsScroll != partsWas)
+                {
+                    redrawBottom = 2;
+                    PlayLater(SOUND_TICK);
+                }
+                if (back)
                 {
                     details = false;
+                    touchActive = false;
                     bottomFade = 0;
                     redrawBottom = 2;
                     PlayLater(SOUND_BACK);
@@ -1617,6 +1671,7 @@ int main(int argc, char **argv)
                     else
                     {
                         details = true;
+                        Ui_PartsForget();
                         bottomFade = 0;
                         touchActive = false;
                         redrawBottom = 2;
@@ -1723,6 +1778,7 @@ int main(int argc, char **argv)
                         else
                         {
                             details = true;
+                            Ui_PartsForget();
                             bottomFade = 0;
                             redrawBottom = 2;
                             PlayLater(SOUND_SELECT);
@@ -1934,7 +1990,7 @@ int main(int argc, char **argv)
                 memset(&view, 0, sizeof(view));     // compared whole, padding too
                 view.game = game, view.scroll = scroll, view.selected = g_selected, view.count = g_count;
                 view.details = details, view.loaded = heroFor == game, view.picking = g_picking;
-                view.tabPressed = g_tabPressed, view.theme = g_theme;
+                view.tabPressed = g_tabPressed, view.theme = g_theme, view.partsScroll = g_partsScroll;
                 if (Ui_IsStore(game))
                     view.coins = g_coins, view.owned = Store_OwnedCount();
                 bool listShown = GameAt(game) >= 0 || Ui_IsStore(game);
@@ -1963,6 +2019,16 @@ int main(int argc, char **argv)
                     if (bottom)
                         g_theme->drawBottom(game, view.scroll, details && g_count > 0, heroFor == game);
                     keptValid = false;
+                }
+                // What a theme lays out while drawing can change the prompts (an achievement's parts
+                // that don't all fit: "R More parts"): then the bottom screen is drawn again with them.
+                UiTab drawn[2];
+                memcpy(drawn, g_tabs, sizeof(drawn));
+                SetTabs(settings, sharing, details, game, heroFor == game);
+                if (bottom && memcmp(drawn, g_tabs, sizeof(drawn)) != 0)
+                {
+                    keptValid = false;
+                    redrawBottom = 2;
                 }
 #ifdef BENCH
                 Bench_Add(BENCH_BOTTOM, svcGetSystemTick() - bottomStart);

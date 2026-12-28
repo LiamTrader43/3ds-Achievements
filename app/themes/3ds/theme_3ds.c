@@ -928,7 +928,8 @@ static void DrawStoreList(int scroll, bool loaded)
 }
 
 // An achievement done in parts, under its description in the full view: how many are done, then
-// each part, green when done (two columns when one isn't enough; "and N more" past the room).
+// each part, green when done (two columns when one isn't enough, left to right; past the room they
+// scroll: Ui_PartsView, with which ones show at the right of the heading).
 static void DrawParts(int i, int x, int y, int width, int bottom)
 {
     char text[64];
@@ -936,22 +937,23 @@ static void DrawParts(int i, int x, int y, int width, int bottom)
 
     snprintf(text, sizeof(text), "Parts: %u of %d done", g_partsDone[i], parts);
     Draw_Text(GFX_BOTTOM, x, y, 1, TITLE, text, 0);
-    y += line + 2;
-    int rows = (bottom - y) / line;
+    int top = y + line + 2, rows = (bottom - top) / line;
     if (rows < 1)
         return;
-    int columns = parts > rows ? 2 : 1;
-    int shown = parts < rows * columns ? parts : rows * columns;
-    int perColumn = (shown + columns - 1) / columns, columnW = width / columns;
-    for (int k = 0; k < shown; k++)
+    PartsView v;
+    Ui_PartsView(i, rows, top, line, &v);
+    if (v.lines > v.rows)
     {
-        bool more = k == shown - 1 && shown < parts;
-        if (more)
-            snprintf(text, sizeof(text), "and %d more", parts - k);
-        else
-            Ui_Ellipsize(text, sizeof(text), g_partNames[first + k], columnW - 8);
-        Draw_Text(GFX_BOTTOM, x + (k / perColumn) * columnW, y + (k % perColumn) * line, 1,
-                  !more && g_partDone[first + k] ? PART_DONE : SOFT, text, 0);
+        snprintf(text, sizeof(text), "%d-%d of %d", v.first + 1, v.first + v.count, parts);
+        Draw_Text(GFX_BOTTOM, x + width - Draw_TextWidth(text, 1), y, 1, SOFT, text, 0);
+    }
+    int columnW = width / v.columns;
+    for (int k = 0; k < v.count; k++)
+    {
+        int part = first + v.first + k;
+        Ui_Ellipsize(text, sizeof(text), g_partNames[part], columnW - 8);
+        Draw_Text(GFX_BOTTOM, x + (k % v.columns) * columnW, top + (k / v.columns) * line, 1,
+                  g_partDone[part] ? PART_DONE : SOFT, text, 0);
     }
 }
 

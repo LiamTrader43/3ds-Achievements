@@ -184,6 +184,9 @@ extern const ThemeApi *theme_api;
 #define Theme_SetTaps           (theme_api->Theme_SetTaps)
 #define g_menuScrollPixels      (*theme_api->g_menuScrollPixels)
 #endif
+#if THEME_MODULE_API >= 15
+#define Ui_PartsView            (theme_api->Ui_PartsView)
+#endif
 
 // The theme's description (read without running it), the api it was handed, and its entry
 // point, which refuses an app older than the theme.

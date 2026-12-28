@@ -14,6 +14,7 @@
 #include "icons.h"
 #include "look.h"
 #include "overlay.h"
+#include "parts_view.h"
 #include "sfx.h"
 #include "../../../app/source/trophy.h"
 
@@ -78,7 +79,33 @@ static const Rgb MISSABLE = { 255, 128, 64 };       // can be missed for good (a
 
 static const char MISSABLE_TEXT[] = "Missable";
 #define DETAIL_PART_LINES   3       // an achievement done in parts: its description gets this many lines
-#define MAX_PARTS_SHOWN     24
+#define MAX_PARTS_SHOWN     24      // on the screen at once (two columns)
+#define MAX_PARTS           256     // an achievement's parts (achievements.c's MAX_LINES)
+
+// An achievement's parts in the full view (parts_view.h): all of them, the first line of them shown
+// (L/R or Left/Right page through them, the stylus drags them), and what the last full view laid out.
+static const char  *s_partNames[MAX_PARTS];
+static bool         s_partDone[MAX_PARTS];
+static int          s_partsScroll;
+static int          s_partsFor = -1;            // the achievement s_partsRows/s_partsLines are for
+static int          s_partsRows, s_partsLines, s_partsLineH = 1;
+
+static void PartsForget(void)
+{
+    s_partsFor = -1;
+    s_partsScroll = 0;
+}
+
+// rows lines for achievement i's parts (count of them): which show (s_partsScroll, clamped here).
+static void PartsLayout(int i, int count, int rows, int lineH, PartsView *v)
+{
+    PartsView_Make(count, rows, s_partsScroll, v);
+    s_partsScroll = v->scroll;
+    s_partsFor = i;
+    s_partsRows = v->rows;
+    s_partsLines = v->lines;
+    s_partsLineH = lineH > 0 ? lineH : 1;
+}
 
 // The game's own achievement icons (/achievements/<TitleID>/trophy.bin), if it has any.
 // Only held while the menu is open.
@@ -332,13 +359,13 @@ static const u16 *Picture(int i, bool unlocked)
 static void DrawDetails(const char **names, const char **descriptions, const u16 *points, const bool *unlocked,
                         const bool *missable, const u8 *partsTotal, int count, int i)
 {
-    static const char  *partNames[MAX_PARTS_SHOWN + 1];
-    static bool         partDone[MAX_PARTS_SHOWN + 1];
-    static char         partsHeading[32], partText[MAX_PARTS_SHOWN][LINE_CHARS], measured[24], measuredLine[40];
-    static char         pointsText[12], position[24];
+    static char         partsHeading[32], partsRange[24], partText[MAX_PARTS_SHOWN][LINE_CHARS], measured[24];
+    static char         measuredLine[40], pointsText[12], position[24];
     static char         nameLines[DETAIL_NAME_LINES][LINE_CHARS], lines[DETAIL_LINES][LINE_CHARS];
     static OverlayItem  items[OVERLAY_MAX_ITEMS];
-    static const char   other[] = "Up/Down: Previous / Next";
+    static const char   upDown[] = "Up/Down: Previous / Next", withParts[] = "L/R: Parts   Up/Down: Previous / Next",
+                        withPartsShort[] = "L/R: Parts   Up/Down: Next";
+    const char         *other = upDown;
     const int           x = DETAIL_MARGIN, width = WIDTH - 2 * DETAIL_MARGIN, textX = x + OVERLAY_ICON_SIZE + 10;
     bool                got = unlocked[i];
     u32                 n = 0;
@@ -379,35 +406,39 @@ static void DrawDetails(const char **names, const char **descriptions, const u16
         items[n++] = (OverlayItem){ x, y + 6, 0, 0, WHITE, measuredLine, NULL, 0, 0 };
     }
 
-    // Done in parts: how many, then each part, green when done (two columns when needed).
-    int parts = partsTotal[i] > 0 ? Achievements_PartList(i, partNames, partDone, MAX_PARTS_SHOWN + 1) : 0;
+    // Done in parts: how many, then each part, green when done (two columns when needed, left to
+    // right; more than fit scroll, with which ones show at the right of the heading).
+    int parts = partsTotal[i] > 0 ? Achievements_PartList(i, s_partNames, s_partDone, MAX_PARTS) : 0;
     if (parts > 0)
     {
         int done = 0;
         for (int k = 0; k < parts; k++)
-            done += partDone[k];
+            done += s_partDone[k];
         y += 6;
-        snprintf(partsHeading, sizeof(partsHeading), "Parts: %d of %d done", done, partsTotal[i]);
+        snprintf(partsHeading, sizeof(partsHeading), "Parts: %d of %d done", done, parts);
         items[n++] = (OverlayItem){ x, y, 0, 0, WHITE, partsHeading, NULL, 0, 0 };
+        int headingY = y;
         y += DETAIL_LINE + 2;
         int rows = (DETAIL_HINT_Y - 4 - y) / DETAIL_LINE;
-        int columns = parts > rows ? 2 : 1;
-        int shown = parts < rows * columns ? parts : rows * columns;
-        int itemsLeft = (int)OVERLAY_MAX_ITEMS - (int)n - 2;    // the hints take 2
-        if (shown > itemsLeft)
-            shown = itemsLeft;
-        if (shown > MAX_PARTS_SHOWN)
-            shown = MAX_PARTS_SHOWN;
-        int perColumn = (shown + columns - 1) / columns, columnW = width / columns;
-        for (int k = 0; k < shown; k++)
+        int itemsLeft = (int)OVERLAY_MAX_ITEMS - (int)n - 3;    // the hints take 2, which ones show 1
+        rows = rows * 2 > itemsLeft ? itemsLeft / 2 : rows;
+        rows = rows * 2 > MAX_PARTS_SHOWN ? MAX_PARTS_SHOWN / 2 : rows;
+        PartsView v;
+        PartsLayout(i, parts, rows, DETAIL_LINE, &v);
+        if (v.lines > v.rows)
         {
-            bool more = k == shown - 1 && shown < partsTotal[i];
-            if (more)
-                snprintf(partText[k], LINE_CHARS, "and %d more", partsTotal[i] - k);
-            else
-                Overlay_Ellipsize(partText[k], LINE_CHARS, partNames[k], columnW - 8);
-            items[n++] = (OverlayItem){ x + (k / perColumn) * columnW, y + (k % perColumn) * DETAIL_LINE, 0, 0,
-                                        more ? GREY : partDone[k] ? GREEN : GREY, partText[k], NULL, 0, 0 };
+            snprintf(partsRange, sizeof(partsRange), "%d-%d of %d", v.first + 1, v.first + v.count, parts);
+            items[n++] = (OverlayItem){ x + width - Overlay_TextWidth(partsRange), headingY, 0, 0, GREY, partsRange, NULL, 0, 0 };
+            int room = WIDTH - 2 * DETAIL_MARGIN - Overlay_TextWidth("B: Back") - 12;
+            other = Overlay_TextWidth(withParts) <= room ? withParts : withPartsShort;
+        }
+        int columnW = width / v.columns;
+        for (int k = 0; k < v.count; k++)
+        {
+            int part = v.first + k;
+            Overlay_Ellipsize(partText[k], LINE_CHARS, s_partNames[part], columnW - 8);
+            items[n++] = (OverlayItem){ x + (k % v.columns) * columnW, y + (k / v.columns) * DETAIL_LINE, 0, 0,
+                                        s_partDone[part] ? GREEN : GREY, partText[k], NULL, 0, 0 };
         }
     }
 
@@ -783,10 +814,9 @@ static void DrawLook(const char **names, const char **descriptions, const u16 *p
 static void DrawLookDetails(const char **names, const char **descriptions, const u16 *points, const bool *unlocked,
                             const bool *missable, const u8 *partsTotal, int count, int i)
 {
-    static const char  *partNames[MAX_PARTS_SHOWN + 1];
-    static bool         partDone[MAX_PARTS_SHOWN + 1];
     static OverlayItem  items[OVERLAY_MAX_ITEMS];
-    static char         partsHeading[32], partText[MAX_PARTS_SHOWN][LINE_CHARS], measured[24], measuredLine[40];
+    static char         partsHeading[32], partsRange[24], partText[MAX_PARTS_SHOWN][LINE_CHARS], measured[24];
+    static char         measuredLine[40];
     static char         pointsText[16], texts[4][40];
     static char         nameLines[6][LINE_CHARS], lines[DETAIL_LINES][LINE_CHARS];
     const OvDetails    *d = &s_look.layout->details;
@@ -838,35 +868,40 @@ static void DrawLookDetails(const char **names, const char **descriptions, const
             AddText(&s, d->nameX, y + 6, OV_FONT_SMALL, d->measured, measuredLine);
     }
 
-    // Done in parts: how many, then each part, done ones in their colour (two columns when needed).
-    int parts = partsTotal[i] > 0 ? Achievements_PartList(i, partNames, partDone, MAX_PARTS_SHOWN + 1) : 0;
+    // Done in parts: how many, then each part, done ones in their colour (two columns when needed, left
+    // to right; more than fit scroll, with which ones show at the right of the heading).
+    int parts = partsTotal[i] > 0 ? Achievements_PartList(i, s_partNames, s_partDone, MAX_PARTS) : 0;
     if (parts > 0)
     {
         int done = 0;
         for (int k = 0; k < parts; k++)
-            done += partDone[k];
+            done += s_partDone[k];
         y += d->partsGap;
-        snprintf(partsHeading, sizeof(partsHeading), "Parts: %d of %d done", done, partsTotal[i]);
+        snprintf(partsHeading, sizeof(partsHeading), "Parts: %d of %d done", done, parts);
         AddText(&s, d->nameX, y, OV_FONT_SMALL, d->partsHeading, partsHeading);
+        int headingY = y;
         y += d->descLineH + 2;
         int rows = (d->bottom - y) / d->descLineH;
+        int itemsLeft = (int)OVERLAY_MAX_ITEMS - (int)s.n - 1;      // which ones show takes 1
+        rows = rows * 2 > itemsLeft ? itemsLeft / 2 : rows;
+        rows = rows * 2 > MAX_PARTS_SHOWN ? MAX_PARTS_SHOWN / 2 : rows;
         if (rows > 0)
         {
-            int columns = parts > rows ? 2 : 1;
-            int shown = parts < rows * columns ? parts : rows * columns;
-            int itemsLeft = (int)OVERLAY_MAX_ITEMS - (int)s.n;
-            shown = shown > itemsLeft ? itemsLeft : shown;
-            shown = shown > MAX_PARTS_SHOWN ? MAX_PARTS_SHOWN : shown;
-            int perColumn = (shown + columns - 1) / columns, columnW = d->nameWidth / columns;
-            for (int k = 0; k < shown; k++)
+            PartsView v;
+            PartsLayout(i, parts, rows, d->descLineH, &v);
+            if (v.lines > v.rows)
             {
-                bool more = k == shown - 1 && shown < partsTotal[i];
-                if (more)
-                    snprintf(partText[k], LINE_CHARS, "and %d more", partsTotal[i] - k);
-                else
-                    Overlay_Ellipsize(partText[k], LINE_CHARS, partNames[k], columnW - 8);
-                AddText(&s, d->nameX + (k / perColumn) * columnW, y + (k % perColumn) * d->descLineH, OV_FONT_SMALL,
-                        !more && partDone[k] ? d->partDone : d->partOpen, partText[k]);
+                snprintf(partsRange, sizeof(partsRange), "%d-%d of %d", v.first + 1, v.first + v.count, parts);
+                AddText(&s, d->nameX + d->nameWidth - Overlay_TextWidth(partsRange), headingY, OV_FONT_SMALL,
+                        d->partOpen, partsRange);
+            }
+            int columnW = d->nameWidth / v.columns;
+            for (int k = 0; k < v.count; k++)
+            {
+                int part = v.first + k;
+                Overlay_Ellipsize(partText[k], LINE_CHARS, s_partNames[part], columnW - 8);
+                AddText(&s, d->nameX + (k % v.columns) * columnW, y + (k / v.columns) * d->descLineH, OV_FONT_SMALL,
+                        s_partDone[part] ? d->partDone : d->partOpen, partText[k]);
             }
         }
     }
@@ -1244,6 +1279,7 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
         if ((pressed & KEY_A) && !details && count > 0)
         {
             details = true;
+            PartsForget();
             touching = false;
             redraw = true;
             Sfx_Play(SFX_SELECT);
@@ -1265,7 +1301,8 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
 
         // In the list, Up/Down move the selection a box and the others a page, and the list
         // scrolls (by whole boxes) only to keep it on the screen. In the full view, Up/Down
-        // show the achievement before or after (the list follows).
+        // show the achievement before or after (the list follows), and the others page through
+        // its parts when they don't all fit.
         int next = scroll;
         if (move != 0 && count > 0)
         {
@@ -1275,6 +1312,19 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             {
                 if (!page)
                     selected += move;
+                else if (s_partsFor == selected && s_partsLines > s_partsRows)
+                {
+                    int before = s_partsScroll, most = s_partsLines - s_partsRows;
+                    s_partsScroll += move > 0 ? s_partsRows : -s_partsRows;
+                    s_partsScroll = s_partsScroll < 0 ? 0 : s_partsScroll > most ? most : s_partsScroll;
+                    if (s_partsScroll != before)
+                    {
+                        redraw = true;
+                        Sfx_Play(SFX_TICK);
+                    }
+                    else if (fresh)
+                        Sfx_Play(SFX_BUMP);
+                }
             }
             else
             {
@@ -1293,6 +1343,8 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             next = ScrollToShow(next, selected);
             if (selected != was)
             {
+                if (details)
+                    PartsForget();          // its parts from the first
                 redraw = true;
                 Sfx_Play(SFX_TICK);
             }
@@ -1301,7 +1353,8 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
         }
 
         // Dragging on the touch screen moves the list with the stylus; a tap (a touch that
-        // hardly moves) on an achievement shows it in full, and a tap there goes back.
+        // hardly moves) on an achievement shows it in full. There, dragging moves its parts (when
+        // they don't all fit) line by line, and a tap goes back.
         if (hasTouch)
         {
             hidScanInput();
@@ -1310,34 +1363,44 @@ bool Menu_Open(Handle game, u64 titleId, const char *blockedWhy, const char *blo
             hidTouchRead(&touch);
             if (down & KEY_TOUCH)
             {
-                if (details)
-                {
-                    details = false;
-                    redraw = true;
-                    Sfx_Play(SFX_BACK);
-                }
-                else
-                {
-                    touching = true;
-                    touchMoved = false;
-                    touchY = touch.py;
-                    touchScroll = scroll;
-                }
+                touching = true;
+                touchMoved = false;
+                touchY = touch.py;
+                touchScroll = details ? s_partsScroll : scroll;
             }
             if (touching && (hidKeysHeld() & KEY_TOUCH))
             {
                 if (abs(touch.py - touchY) > TAP_SLOP)
                     touchMoved = true;
-                next = touchScroll + touchY - touch.py;
+                if (!details)
+                    next = touchScroll + touchY - touch.py;
+                else if (touchMoved && s_partsFor == selected && s_partsLines > s_partsRows)
+                {
+                    int most = s_partsLines - s_partsRows, line = touchScroll + (touchY - touch.py) / s_partsLineH;
+                    line = line < 0 ? 0 : line > most ? most : line;
+                    if (line != s_partsScroll)
+                    {
+                        s_partsScroll = line;
+                        redraw = true;
+                        Sfx_Play(SFX_TICK);
+                    }
+                }
             }
             if (touching && (up & KEY_TOUCH))
             {
                 touching = false;
                 int i = (scroll + touchY - s_geo.top) / s_geo.pitch;
-                if (!touchMoved && touchY >= s_geo.top && touchY < s_geo.top + s_geo.view && i < count)
+                if (details && !touchMoved)
+                {
+                    details = false;
+                    redraw = true;
+                    Sfx_Play(SFX_BACK);
+                }
+                else if (!details && !touchMoved && touchY >= s_geo.top && touchY < s_geo.top + s_geo.view && i < count)
                 {
                     selected = i;
                     details = true;
+                    PartsForget();
                     redraw = true;
                     Sfx_Play(SFX_SELECT);
                 }

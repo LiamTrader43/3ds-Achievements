@@ -818,22 +818,36 @@ static void DrawParts(int i, int x, int y, int width, int bottom)
     snprintf(text, sizeof(text), "Parts: %u of %d done", g_partsDone[i], parts);
     Draw_Rect(GFX_BOTTOM, x, y, width, 1, (Color){ 200, 180, 120 });
     Draw_Text(GFX_BOTTOM, x, y + 3, 1, INK, text, 0);
-    y += 18;
-    int rows = (bottom - y) / line;
+    int top = y + 18, rows = (bottom - top) / line;
     if (rows < 1)
         return;
-    int columns = parts > rows ? 2 : 1;
-    int shown = parts < rows * columns ? parts : rows * columns;
-    int perColumn = (shown + columns - 1) / columns, columnW = width / columns;
-    for (int k = 0; k < shown; k++)
+    // Theme API 15: the app scrolls them past the room (left to right, then down); in an older app the
+    // first ones show, the last place saying how many more there are.
+    PartsView v;
+    bool more = false;
+    if (HasApi(15, THEME_API_SIZE_15))
+        theme_api->Ui_PartsView(i, rows, top, line, &v);
+    else
     {
-        bool more = k == shown - 1 && shown < parts, done = !more && g_partDone[first + k];
-        int  cx = x + (k / perColumn) * columnW, cy = y + (k % perColumn) * line;
-        if (more)
-            snprintf(text, sizeof(text), "and %d more", parts - k);
+        PartsView_Make(parts, rows, 0, &v);
+        more = v.lines > v.rows;
+    }
+    if (!more && v.lines > v.rows)
+    {
+        snprintf(text, sizeof(text), "%d-%d of %d", v.first + 1, v.first + v.count, parts);
+        Draw_Text(GFX_BOTTOM, x + width - Draw_TextWidth(text, 1), y + 3, 1, SOFT, text, 0);
+    }
+    int columnW = width / v.columns;
+    for (int k = 0; k < v.count; k++)
+    {
+        int  part = first + v.first + k;
+        bool last = more && k == v.count - 1, done = !last && g_partDone[part];
+        int  cx = x + (k % v.columns) * columnW, cy = top + (k / v.columns) * line;
+        if (last)
+            snprintf(text, sizeof(text), "and %d more", parts - v.first - k);
         else
-            Ui_Ellipsize(text, sizeof(text), g_partNames[first + k], columnW - 14);
-        if (!more)
+            Ui_Ellipsize(text, sizeof(text), g_partNames[part], columnW - 14);
+        if (!last)
         {
             Draw_RoundRect(GFX_BOTTOM, cx, cy + 3, 7, 7, 3, done ? (Color){ 60, 160, 70 } : (Color){ 170, 160, 150 });
             if (!done)

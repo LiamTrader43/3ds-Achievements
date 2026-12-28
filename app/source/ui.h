@@ -10,6 +10,7 @@
 #include "draw.h"
 #include "games.h"
 #include "hero.h"
+#include "parts_view.h"
 #include "rewards.h"
 #include "store.h"
 
@@ -36,6 +37,20 @@ extern uint8_t      g_partsTotal[MAX_ACHIEVEMENTS];
 extern uint16_t     g_partFirst[MAX_ACHIEVEMENTS];
 extern const char  *g_partNames[MAX_ACHIEVEMENTS];
 extern bool         g_partDone[MAX_ACHIEVEMENTS];
+// Achievement i's parts in a full view with rows lines of room, each lineHeight pixels, the first at
+// y = top (theme API 15): which to draw, and where (parts_view.h: one column or two, left to right
+// then down). When they don't all fit, the app scrolls them by whole lines (main.c: L/R, Left/Right,
+// a drag); this keeps where, and what was shown for the buttons and the stylus.
+void        Ui_PartsView(int i, int rows, int top, int lineHeight, PartsView *v);
+extern int  g_partsScroll;                  // the first line of parts shown (main.c; clamped by Ui_PartsView)
+// What Ui_PartsView last laid out for achievement i: false if it hasn't been drawn since
+// Ui_PartsForget (a theme that doesn't call it can't scroll its parts).
+typedef struct
+{
+    int rows, lines, top, lineHeight;
+} UiPartsShown;
+bool        Ui_PartsShown(int i, UiPartsShown *shown);
+void        Ui_PartsForget(void);           // another achievement opened: back to its first parts
 // Measured progress (a number the game keeps, from the tracker's measured.txt): the latest value
 // (0 = none known), the target (0 = not measured), shown as a percentage. Themes use Ui_Measured.
 extern uint32_t     g_measured[MAX_ACHIEVEMENTS];

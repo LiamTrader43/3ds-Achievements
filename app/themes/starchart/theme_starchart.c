@@ -41,6 +41,8 @@ extern const Theme THEME_STARCHART;
 #define HAS_PLAY_TIME       (theme_api->version >= 13 && theme_api->size >= THEME_API_SIZE_13)   // play time from the 3DS's play log
 #define HAS_SCROLL_PIXELS   (theme_api->version >= 14 && theme_api->size >= THEME_API_SIZE_14)   // the settings' scroll in pixels
 #define MENU_SCROLL_PIXELS  (*theme_api->g_menuScrollPixels)
+#define HAS_PARTS_VIEW      (theme_api->version >= 15 && theme_api->size >= THEME_API_SIZE_15)   // parts scroll in the full view
+#define API15(name)         (theme_api->name)
 #define API13(name)         (theme_api->name)
 #else
 #define HAS_SECTIONS        true
@@ -51,6 +53,8 @@ extern const Theme THEME_STARCHART;
 #define HAS_PLAY_TIME       true
 #define HAS_SCROLL_PIXELS   true
 #define MENU_SCROLL_PIXELS  g_menuScrollPixels
+#define HAS_PARTS_VIEW      true
+#define API15(name)         name
 #define API13(name)         name
 #endif
 #ifdef STAR_NO_SECTIONS                 // (a PC test: as in an app without them)
@@ -1959,22 +1963,36 @@ static void DrawParts(int i, int x, int y, int width, int bottom)
 
     snprintf(text, sizeof(text), "Parts: %d of %d done", g_partsDone[i], parts);
     Draw_Text(GFX_BOTTOM, x, y, 1, WHITE, text, 0);
-    y += line + 2;
-    int rows = (bottom - y) / line;
+    int top = y + line + 2, rows = (bottom - top) / line;
     if (rows < 1)
         return;
-    int columns = parts > rows ? 2 : 1;
-    int shown = parts < rows * columns ? parts : rows * columns;
-    int perColumn = (shown + columns - 1) / columns, columnW = width / columns;
-    for (int k = 0; k < shown; k++)
+    // Theme API 15: the app scrolls them past the room; in an older app the first ones show, the last
+    // place saying how many more there are.
+    PartsView v;
+    bool more = false;
+    if (HAS_PARTS_VIEW)
+        API15(Ui_PartsView)(i, rows, top, line, &v);
+    else
     {
-        bool more = k == shown - 1 && shown < parts;
-        if (more)
-            snprintf(text, sizeof(text), "and %d more", parts - k);
+        PartsView_Make(parts, rows, 0, &v);
+        more = v.lines > v.rows;
+    }
+    if (!more && v.lines > v.rows)
+    {
+        snprintf(text, sizeof(text), "%d-%d of %d", v.first + 1, v.first + v.count, parts);
+        Draw_Text(GFX_BOTTOM, x + width - Draw_TextWidth(text, 1), y, 1, DIM, text, 0);
+    }
+    int columnW = width / v.columns;
+    for (int k = 0; k < v.count; k++)
+    {
+        int  part = first + v.first + k;
+        bool last = more && k == v.count - 1;
+        if (last)
+            snprintf(text, sizeof(text), "and %d more", parts - v.first - k);
         else
-            Ui_Ellipsize(text, sizeof(text), g_partNames[first + k], columnW - 8);
-        Draw_Text(GFX_BOTTOM, x + (k / perColumn) * columnW, y + (k % perColumn) * line, 1,
-                  !more && g_partDone[first + k] ? GOOD : DIM, text, 0);
+            Ui_Ellipsize(text, sizeof(text), g_partNames[part], columnW - 8);
+        Draw_Text(GFX_BOTTOM, x + (k % v.columns) * columnW, top + (k / v.columns) * line, 1,
+                  !last && g_partDone[part] ? GOOD : DIM, text, 0);
     }
 }
 

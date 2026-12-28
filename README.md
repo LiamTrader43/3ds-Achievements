@@ -47,7 +47,7 @@ Since version 1.4.0, the app updates itself. When a new release is out, it offer
 | B | Go back |
 | Up / Down | Select an achievement (the list scrolls to keep it on screen) |
 | Drag the touch screen | Scroll achievements |
-| A, or tap an achievement | Show it in full: the whole name and description, and for one done in parts, which parts are done (B or a tap goes back, Up/Down show the next ones) |
+| A, or tap an achievement | Show it in full: the whole name and description, and for one done in parts, which parts are done (B or a tap goes back, Up/Down show the next ones; when its parts don't all fit, L/R or a drag with the stylus scroll them) |
 | L / R, in a list | Jump a page |
 | X | Settings: the tracker, starting it with the console, patched games, the in-game menu buttons, screenshots, the theme and the sounds |
 | Y | Share the open game's progress (A saves the image to the SD card, B goes back); in the Library, search your games |
@@ -67,7 +67,7 @@ The prompts in the bottom corners of the touch screen, like **B: Back** and **A:
 
 <img src="assets/screenshots/details-app.png" alt="One achievement in full: Top Marks, locked, 10 points, 4 of 90, with its description and its parts: 5 of World 1's 7 Goal Pole tops grabbed, the done ones in green, and B: Back in the corner" width="400">
 
-In a game, press **R + A + Left** to pause and see your achievements (you can pick other buttons in the settings, under **Menu buttons**). It works like the app's list: Up/Down select an achievement, L/R (or Left/Right) jump a page, and A or a tap shows the selected one in full (B or a tap goes back). B or SELECT closes the list. The list and the banners look like the theme you chose in the app and play the sounds you chose there.
+In a game, press **R + A + Left** to pause and see your achievements (you can pick other buttons in the settings, under **Menu buttons**). It works like the app's list: Up/Down select an achievement, L/R (or Left/Right) jump a page, and A or a tap shows the selected one in full (B or a tap goes back; L/R or a drag scroll its parts when they don't all fit). B or SELECT closes the list. The list and the banners look like the theme you chose in the app and play the sounds you chose there.
 
 **Sharing:** with a game open, press Y to make an image of your progress in it. With the 3DS on Wi-Fi, scan the QR code on the bottom screen with a phone on the same network. A page opens with the image and a **Save image** button; on an iPhone, touch and hold the image to save it to Photos. The 3DS sends it itself, so nothing is uploaded anywhere. Press A to save the image on the SD card instead, in `/achievements/share/`.
 

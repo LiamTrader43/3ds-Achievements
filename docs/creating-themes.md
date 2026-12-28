@@ -147,7 +147,7 @@ Everything the app knows is in the `g_` variables and the `Ui_` functions of [`a
 | `g_names[i]`, `g_descriptions[i]`, `g_points[i]`, `g_unlocked[i]` | The open or highlighted game's achievements, `g_count` of them |
 | `Ui_AchievementIcon(i, unlocked)` | An achievement's picture, 48x48 |
 | `g_missable[i]` | It can be missed for good |
-| `g_partsDone[i]`, `g_partsTotal[i]` | An achievement done in parts (a total of 0: it isn't). Its parts are `g_partNames` and `g_partDone` from `g_partFirst[i]` on. |
+| `g_partsDone[i]`, `g_partsTotal[i]` | An achievement done in parts (a total of 0: it isn't). Its parts are `g_partNames` and `g_partDone` from `g_partFirst[i]` on. In the full view, `Ui_PartsView` (theme API 15) says which of them to draw where. |
 | `Ui_Measured(i, full, text, size)` | How far a locked one's number is, like "4,200/5,000". False if there's none. |
 | `g_recent[k]` | The latest unlocks, `g_recentCount` of them, newest first |
 | `Ui_LastPlayed`, `Ui_PlayTime` | A game's last time and play time as text. The play time is `""` when it isn't known. |
@@ -239,6 +239,7 @@ Taps on rows and on the two prompts already work, from the numbers in your `Them
 
   The Sticker Star theme uses all three: its prompts are along the top, and its section tabs along the bottom.
 - **Smooth scrolling in the settings** (theme API 14): draw the settings' lines from `g_menuScrollPixels`, the list's scroll in pixels (`boxHeight` a line), instead of `g_menuScroll`, its first line. While the stylus drags the list, the pixels follow it and `g_menuScroll` is only the nearest line.
+- **An achievement's parts in its full view** (theme API 15): work out how many lines of parts fit, then call `Ui_PartsView(i, rows, top, lineHeight, &view)` with achievement `i`, those lines, the first one's `y` and their height. `view` (a `PartsView`) says which to draw: `view.count` parts from `view.first` (add `g_partFirst[i]` for `g_partNames` and `g_partDone`), `view.columns` to a line, left to right then down. When `view.lines` is more than `view.rows` they don't all fit: show which ones are on screen, e.g. "11-20 of 35" at the right of the heading. The app scrolls them with L/R, Left/Right, its "R More parts" prompt and the stylus, and asks you to draw again. A theme that doesn't call it can't scroll them.
 
 ## The look in games
 
@@ -274,6 +275,7 @@ The app hands themes a list of functions that grows with new versions, the theme
 | 11, 12 | 2.7.0 | `Theme_SetSections` and the Library, `Ui_DrawStorePreview`, `Ui_DrawThemePreview` |
 | 13 | 2.8.0 | `Ui_PlayTime` |
 | 14 | 2.9.0 | `Theme_SetTaps`, `g_menuScrollPixels` |
+| 15 | the next release | `Ui_PartsView` |
 
 To support older apps, say which version you build for before including `theme_module.h`. Anything newer then doesn't compile by its plain name, and you ask for it while running:
 
