@@ -171,13 +171,15 @@ What the store sells is listed in `achievements/store/items.txt`, next to the bu
 - [zlib](https://zlib.net/) (zlib): compression for curl and the share image
 - [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library) v1.8.0, Copyright (c) Project Nayuki (MIT): the share screen's QR code
 
-**Fonts:** [Inter](https://rsms.me/inter/), Copyright 2016 The Inter Project Authors (SIL Open Font License 1.1, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt)): the Modern theme, in the app and in games, and the share image. The 3DS theme uses the console's own system font, read from the 3DS, in the app and in games; none of it comes with the app.
+**Fonts:** [Inter](https://rsms.me/inter/), Copyright 2016 The Inter Project Authors (SIL Open Font License 1.1, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt)): the Modern, GameCube and Star Chart themes, in the app and in games, and the share image. The 3DS, DS and Paper Mario: Sticker Star themes use the console's own system font, read from the 3DS, in the app and in games; none of it comes with the app.
 
 **Achievements:** the Ocarina of Time 3D names, descriptions and points come from the community's [RetroAchievements set](https://retroachievements.org/game/10113). The conditions were rewritten for the 3DS version. The Mario Kart 7 set was made for this project, with RetroAchievements' Mario Kart Wii set as inspiration, and so was the New Super Mario Bros. 2 set, inspired by RetroAchievements' New Super Mario Bros. and New Super Mario Bros. Wii sets. The Paper Mario: Sticker Star set was made for this project by [ArcticPenguin17](https://github.com/ArcticPenguin17).
 
+**Themes:** the Paper Mario: Sticker Star theme was made by [ArcticPenguin17](https://github.com/ArcticPenguin17), from the game's own textures. The other themes were made for this project.
+
 **Research:** [zeldaret/oot](https://github.com/zeldaret/oot), the OoT3D Randomizer project, and [OcarinaCTRComposer](https://github.com/samaBR85/OcarinaCTRComposer) for Ocarina of Time 3D; for Mario Kart 7, the CTGP-7 project's published source, [mk7re](https://github.com/mk7re/MK7-Memory)'s memory maps and scripts, the save editors by marcrobledo, CyberYoshi64 and hax0kartik, and SFC-hacker's Mario Kart 7 Plugin Deluxe; for New Super Mario Bros. 2, KDb's RAM notes and Action Replay codes ([N3DS-Cheat-Codes](https://github.com/KimDebroye/N3DS-Cheat-Codes)), the [CTRPF AR cheat database](https://github.com/iSharingan/CTRPF-AR-CHEAT-CODES), [BigRedEditor](https://github.com/ExplosBlue/BigRedEditor)'s save layout, and the [Super Mario Wiki](https://www.mariowiki.com/); for Paper Mario: Sticker Star, yellows8's stickerhax and Brionjv's Paper Mario SS Save Editor.
 
-**Art and sound:** game icons, titles, character art, the Triforce and the achievement pictures (made from each game's own art) belong to Nintendo. The logo, the app's icon, its 3D HOME Menu banner and banner sound, and the app's sound effects were made for this project. For Paper Mario: Sticker Star, a few sprites were ripped by DogToon64 and Fawfulthegreat64 (The Spriters Resource).
+**Art and sound:** game icons, titles, character art, the Triforce, the achievement pictures (made from each game's own art) and the Paper Mario: Sticker Star theme's textures belong to Nintendo. The logo, the app's icon, its 3D HOME Menu banner and banner sound, and the app's sound effects were made for this project. For Paper Mario: Sticker Star, a few sprites were ripped by DogToon64 and Fawfulthegreat64 (The Spriters Resource).
 
 ## License
 
