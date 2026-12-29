@@ -8,7 +8,7 @@ Questions, bug reports and news: join the [Discord server](https://discord.gg/MW
 
 | Home | A game's achievements (A) |
 |---|---|
-| <img src="assets/screenshots/app.png" alt="The app's Home tab with New Super Mario Bros. 2 chosen in the row of recently played games over the game's art, between Mario Kart 7 and Ocarina of Time 3D, with an All 3 tile at the end of the row and the Home, Library and Store tabs at the top, and on the bottom screen its progress: 12 of 90 achievements, 56 of 643 points, the three latest unlocks with their pictures, and totals for all games" width="400"> | <img src="assets/screenshots/achievements.png" alt="New Super Mario Bros. 2 opened: 12 of 90 unlocked and 56 of 643 points along the top of the bottom screen, then its achievements with their pictures: Roy Rolled Back and First Fortune unlocked in green, Off the Beaten Path locked in grey, the first one selected" width="400"> |
+| <img src="assets/screenshots/app.png" alt="The app's Home tab with Paper Mario: Sticker Star chosen in the row of recently played games over the game's art, between Mario Kart 7 on one side and New Super Mario Bros. 2 and Ocarina of Time 3D on the other, with an All 4 tile at the end of the row and the Home, Library and Store tabs at the top, and on the bottom screen its progress: 19 h 14 min played, 22 of 120 achievements, 61 of 850 points, the three latest unlocks with their pictures, and totals for all games" width="400"> | <img src="assets/screenshots/achievements.png" alt="Paper Mario: Sticker Star opened: 22 of 120 unlocked and 61 of 850 points along the top of the bottom screen, then its achievements with their pictures: Third Time's the Charm, selected, and The Blue Wizard unlocked in green, and The Blue Wizard: No Hit locked in grey and marked Missable" width="400"> |
 
 ## Supported games
 
@@ -63,9 +63,9 @@ The prompts in the bottom corners of the touch screen, like **B: Back** and **A:
 
 | The Library (R) | Sort and filter (SELECT) |
 |---|---|
-| <img src="assets/screenshots/library.png" alt="The Library tab: Mario Kart 7 highlighted, its icon, achievements, points and when it was last played on the top screen, and on the bottom screen a search field, a Recent sort button, and the three games as a grid of icons with progress bars" width="400"> | <img src="assets/screenshots/library-sort.png" alt="Sort and filter in the Library: sort by Recently played (chosen), Name, Most complete, Least complete or Most points, and show All games (chosen), In progress, Not started or Completed" width="400"> |
+| <img src="assets/screenshots/library.png" alt="The Library tab: Mario Kart 7 highlighted, its icon, achievements, points and when it was last played on the top screen, and on the bottom screen a search field, a Recent sort button, and the four games as a grid of icons with progress bars" width="400"> | <img src="assets/screenshots/library-sort.png" alt="Sort and filter in the Library: sort by Recently played (chosen), Name, Most complete, Least complete or Most points, and show All games (chosen), In progress, Not started or Completed" width="400"> |
 
-<img src="assets/screenshots/details-app.png" alt="One achievement in full: Top Marks, locked, 10 points, 4 of 90, with its description and its parts: 5 of World 1's 7 Goal Pole tops grabbed, the done ones in green, and B: Back in the corner" width="400">
+<img src="assets/screenshots/details-app.png" alt="One achievement in full: Covert Doorman, locked, 25 points, 82 of 120, with its description and its parts: 10 of 35 Secret Doors opened, the first ten of them shown with the done ones in green, and B: Back and R: More parts in the corners" width="400">
 
 In a game, press **R + A + Left** to pause and see your achievements (you can pick other buttons in the settings, under **Menu buttons**). It works like the app's list: Up/Down select an achievement, L/R (or Left/Right) jump a page, and A or a tap shows the selected one in full (B or a tap goes back; L/R or a drag scroll its parts when they don't all fit). B or SELECT closes the list. The list and the banners look like the theme you chose in the app and play the sounds you chose there.
 
@@ -73,7 +73,7 @@ In a game, press **R + A + Left** to pause and see your achievements (you can pi
 
 | The share screen (Y) | The image you get |
 |---|---|
-| <img src="assets/screenshots/share.png" alt="The share screen: the image on the top screen, and on the bottom a QR code to scan with a phone, the link it opens, and A: Save to SD, B: Back" width="400"> | <img src="assets/screenshots/share-image.png" alt="The shared image: 3DS Achievements, the New Super Mario Bros. 2 icon in a gold frame over the game's art, its name, and a progress bar with 12/90" width="400"> |
+| <img src="assets/screenshots/share.png" alt="The share screen: the image on the top screen, and on the bottom a QR code to scan with a phone, the link it opens, and A: Save to SD, B: Back" width="400"> | <img src="assets/screenshots/share-image.png" alt="The shared image: 3DS Achievements, the Paper Mario: Sticker Star icon in a gold frame over the game's art, its name, and a progress bar with 22/120" width="400"> |
 
 When you open the app on Wi-Fi, it checks this repository's `main` branch and asks before downloading new games, achievements or things for the store. **Check for updates** in the settings looks again.
 
@@ -113,7 +113,7 @@ Some items are rewards for finishing games: unlocking every achievement in a cer
 
 | The Store tab | Buying (A) |
 |---|---|
-| <img src="assets/screenshots/store.png" alt="The Store tab: the DS theme selected, with a picture of it, its price and what it looks like on the top screen, and on the bottom screen 135 Play Coins and the DS, GameCube and Star Chart themes for 100 Play Coins each" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
+| <img src="assets/screenshots/store.png" alt="The Store tab: the DS theme selected, with a picture of it, its price and what it looks like on the top screen, and on the bottom screen 135 Play Coins, the DS, GameCube and Star Chart themes for 100 Play Coins each, and the Sticker Star theme, locked" width="400"> | <img src="assets/screenshots/store-buy.png" alt="Asked to buy the DS theme for 100 Play Coins: you have 135 and will have 35 left, with A: Buy and B: Cancel" width="400"> |
 
 ## Reporting a bug
 
