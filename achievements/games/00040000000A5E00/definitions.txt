@@ -8,7 +8,9 @@
 # Bit letters in rc: conditions: M = bit 0, N = bit 1, O 2, P 3, Q 4, R 5, S 6, T = bit 7.
 # Until a save is loaded the mirror is empty, so anything a save already has done unlocks on loading it.
 # No Hit: a battle starting (both in-battle flags 0 -> 1) while the boss is unbeaten arms it, any HP
-#   loss resets it, and it unlocks when the boss's defeated flag turns on. Loading a save can't unlock it.
+#   loss resets it, and it unlocks half a second after the boss's defeated flag turns on. Switching to another
+#   save can't unlock it: the Perfect Bonus count (0x082BDBE8) only ever goes up by 1 in one save, so any other
+#   change starts it over, also during that half second. Better Late Than Never is protected the same way.
 #
 # ============================== ADDRESS REFERENCE ==============================
 # Found by comparing saves before and after, live, or both, and checked against the names in the game's own flag table
@@ -172,55 +174,55 @@ GET_HAMMER    rc:0xM082be8a9=1  Your Trusty Hammer | Get your hammer in Decalbur
 BOWSER_JR_1   rc:0xP082be8ac=1  Cut Down to Size | Snip Bowser Jr. with the Scissors in Warm Fuzzy Plains. | 1
 GOOMBA_TRIO_3 rc:0xQ082be8ae=1  Third Time's the Charm | Defeat the Goomba "Trio" for the last time in Bouquet Gardens. | 3
 KAMEK_1       rc:0xT082be8af=1  The Blue Wizard | Defeat Kamek for the first time. | 5
-KAMEK_1_PERF  rc:N:0xT082be8af=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xT082be8af=1_d0xT082be8af=0  The Blue Wizard: No Hit | Defeat Kamek for the first time without taking any damage. | 10
+KAMEK_1_PERF  rc:N:0xT082be8af=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xT082be8af=0_0xT082be8af=1.1._0xT082be8af=1.5.  The Blue Wizard: No Hit | Defeat Kamek for the first time without taking any damage. | 10
 BUZZY_BEETLE  rc:0xT082be8b0=1  Buzz Off | Defeat the Big Buzzy Beetle in Hither Thither Hill. | 5
-BUZZY_PERF    rc:N:0xT082be8b0=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xT082be8b0=1_d0xT082be8b0=0  Buzz Off: No Hit | Defeat the Big Buzzy Beetle in Hither Thither Hill without taking any damage. | 10
+BUZZY_PERF    rc:N:0xT082be8b0=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xT082be8b0=0_0xT082be8b0=1.1._0xT082be8b0=1.5.  Buzz Off: No Hit | Defeat the Big Buzzy Beetle in Hither Thither Hill without taking any damage. | 10
 BOSS_W1       rc:0xM082bced4=1  Megasparkle Meltdown | Defeat the Megasparkle Goomba and recover the first Royal Sticker. | 10
-BOSS_W1_PERF  rc:N:0xM082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xM082bced4=1_d0xM082bced4=0  Megasparkle Meltdown: No Hit | Defeat the Megasparkle Goomba without taking any damage. | 15
+BOSS_W1_PERF  rc:N:0xM082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xM082bced4=0_0xM082bced4=1.1._0xM082bced4=1.5.  Megasparkle Meltdown: No Hit | Defeat the Megasparkle Goomba without taking any damage. | 15
 DOOR_W2       rc:0xQ082be8b3=1  Dusty Desert Door | Open the big door in Drybake Desert. | 1
 PARATROOPAS   rc:0xO082be8b4=1  Grounded | Defeat the Paratroopas in Yoshi Sphinx. | 2
 KAMEK_2       rc:0xQ082be8b4=1  The Blue Wizard II | Defeat Kamek for the second time in Yoshi Sphinx. | 5
-KAMEK_2_PERF  rc:N:0xQ082be8b4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xQ082be8b4=1_d0xQ082be8b4=0  The Blue Wizard II: No Hit | Defeat Kamek for the second time in Yoshi Sphinx without taking any damage. | 10
+KAMEK_2_PERF  rc:N:0xQ082be8b4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xQ082be8b4=0_0xQ082be8b4=1.1._0xQ082be8b4=1.5.  The Blue Wizard II: No Hit | Defeat Kamek for the second time in Yoshi Sphinx without taking any damage. | 10
 OASIS_REVIVED rc:0xT082be8d8=1  Turn on the Tap | Bring Damp Oasis back to life. | 1
 TABLET_ALL    rc:0xT082be8b3=1_0xS082be8b4=1_0xN082be8b5=1  Set in Stone | Collect all three Tablet Pieces in World 2. | 3
 STADIUM       rc:0xM082be8b6=1  Raise the Roof | Restore Drybake Stadium. | 1
 BOSS_W2       rc:0xN082bced4=1  The Crowd Goes Wild! | Defeat Tower Power Pokey and recover the second Royal Sticker. | 10
-BOSS_W2_PERF  rc:N:0xN082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xN082bced4=1_d0xN082bced4=0  The Crowd Goes Wild!: No Hit | Defeat Tower Power Pokey without taking any damage. | 15
+BOSS_W2_PERF  rc:N:0xN082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xN082bced4=0_0xN082bced4=1.1._0xN082bced4=1.5.  The Crowd Goes Wild!: No Hit | Defeat Tower Power Pokey without taking any damage. | 15
 WIGGLER_WAKE  rc:0xS082be8df=1  Rise and Shine | Wake up Wiggler in Leaflitter Path. | 1
 BOOMERANG_BRO rc:0xO082be8ba=1  Boomerang Bro-down | Defeat the Boomerang Bros in Leaflitter Path. | 2
 WIGGLER_SPLIT rc:0xS082be8ba=1  Segments on the Run | Learn what happened to Wiggler's segments in Wiggler's Tree House. | 1
 SEGMENT_1     rc:0xO082be8b7=1  Thrown for a Loop | Retrieve the Wiggler segment from Loop Loop River. | 3
 BIG_SCUTTLE   rc:0xR082be8bc=1  Scuttered Away | Defeat the Big Scuttlebug in Rustle Burrow. | 5
-BIG_SCUTTLE_PERF rc:N:0xR082be8bc=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xR082be8bc=1_d0xR082be8bc=0  Scuttered Away: No Hit | Defeat the Big Scuttlebug in Rustle Burrow without taking any damage. A certain Thing may help. | 10
+BIG_SCUTTLE_PERF rc:N:0xR082be8bc=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xR082be8bc=0_0xR082be8bc=1.1._0xR082be8bc=1.5.  Scuttered Away: No Hit | Defeat the Big Scuttlebug in Rustle Burrow without taking any damage. A certain Thing may help. | 10
 SEGMENT_2     rc:0xQ082be8b7=1  Branching Out | Retrieve the Wiggler segment from Tree Branch Trail. | 3
 SHOW_CLEAR    rc:0xS082be8bd=1  Whiff of Victory | Win Snifit or Whiffit in Stump Glade. | 2
 SEGMENT_3     rc:0xT082be8b7=1  Lost and Found | Retrieve the Wiggler segment from The Bafflewood. | 3
 SEGMENT_4     rc:0xO082be8b8=1  Last Leg | Retrieve the last Wiggler segment at Surfshine Harbor. | 3
 WIGGLER_WHOLE rc:0xT082be8df=1_0xM082be8e0=1_0xN082be8e0=1_0xO082be8e0=1  Back in One Piece | Reunite all of Wiggler's segments in Wiggler's Tree House. | 5
 BOSS_W3       rc:0xO082bced4=1  Poison Control | Defeat Gooper Blooper and recover the third Royal Sticker. | 10
-BOSS_W3_PERF  rc:N:0xO082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xO082bced4=1_d0xO082bced4=0  Poison Control: No Hit | Defeat Gooper Blooper without taking any damage. | 15
+BOSS_W3_PERF  rc:N:0xO082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xO082bced4=0_0xO082bced4=1.1._0xO082bced4=1.5.  Poison Control: No Hit | Defeat Gooper Blooper without taking any damage. | 15
 LIGHTHOUSE    rc:0xR082be8ce=1  Let There Be Light | Replace a lightbulb at Surfshine Harbor. | 1
 BIG_CHEEP     rc:0xP082be8c0=1  Off the Hook | Defeat the Big Cheep Cheep at Surfshine Harbor. | 5
-BIG_CHEEP_PERF rc:N:0xP082be8c0=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xP082be8c0=1_d0xP082be8c0=0  Off the Hook: No Hit | Defeat the Big Cheep Cheep at Surfshine Harbor without taking any damage. | 10
+BIG_CHEEP_PERF rc:N:0xP082be8c0=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xP082be8c0=0_0xP082be8c0=1.1._0xP082be8c0=1.5.  Off the Hook: No Hit | Defeat the Big Cheep Cheep at Surfshine Harbor without taking any damage. | 10
 BOWSER_JR_2   rc:0xM082be8c1=1  Rough Waters | Defeat Bowser Jr. in the Decal Channel. | 5
-BOWSER_JR_2_PERF rc:N:0xM082be8c1=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xM082be8c1=1_d0xM082be8c1=0  Rough Waters: No Hit | Defeat Bowser Jr. in the Decal Channel without taking any damage. | 10
+BOWSER_JR_2_PERF rc:N:0xM082be8c1=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xM082be8c1=0_0xM082be8c1=1.1._0xM082be8c1=1.5.  Rough Waters: No Hit | Defeat Bowser Jr. in the Decal Channel without taking any damage. | 10
 MOUNTAIN_MELT rc:0xT082be8e6=1  Heat Wave | Melt the mountain in Snow Rise. | 1
 BOOS_100      rc:Q:0xX082bcd54=20120822_M:0xH082be7f7>=100  Full House | Seal all 100 Boos in the Enigmansion. | 3
 BIG_BOO       rc:0xN082be8c5=1  Sealed Shut | Defeat the Big Boo and seal it back in the Book of Sealing. | 5
-BIG_BOO_PERF  rc:N:0xN082be8c5=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xN082be8c5=1_d0xN082be8c5=0  Sealed Shut: No Hit | Defeat the Big Boo without taking any damage. | 10
+BIG_BOO_PERF  rc:N:0xN082be8c5=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xN082be8c5=0_0xN082be8c5=1.1._0xN082be8c5=1.5.  Sealed Shut: No Hit | Defeat the Big Boo without taking any damage. | 10
 BOSS_W4       rc:0xP082bced4=1  Winter's End | Defeat Mizzter Blizzard and recover the fourth Royal Sticker. | 10
-BOSS_W4_PERF  rc:N:0xP082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xP082bced4=1_d0xP082bced4=0  Winter's End: No Hit | Defeat Mizzter Blizzard without taking any damage. | 15
+BOSS_W4_PERF  rc:N:0xP082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xP082bced4=0_0xP082bced4=1.1._0xP082bced4=1.5.  Winter's End: No Hit | Defeat Mizzter Blizzard without taking any damage. | 15
 BRIDGE_W5     rc:0xP082be8ec=1_0xQ082be8ec=1_0xR082be8ec=1  Mind the Gap | Put all three Bridge Parts back in Shy Guy Jungle. | 1
 COLD_SNAP     rc:0xN082be8ee=1  Cold Snap | Freeze the lava in Rugged Road with a cold Thing. | 1
 BOSS_W5       rc:0xQ082bced4=1  Weed Whacker | Defeat Petey Piranha and recover the fifth Royal Sticker. | 10
-BOSS_W5_PERF  rc:N:0xQ082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xQ082bced4=1_d0xQ082bced4=0  Weed Whacker: No Hit | Defeat Petey Piranha without taking any damage. | 15
+BOSS_W5_PERF  rc:N:0xQ082bced4=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xQ082bced4=0_0xQ082bced4=1.1._0xQ082bced4=1.5.  Weed Whacker: No Hit | Defeat Petey Piranha without taking any damage. | 15
 BOWSER_JR_3   rc:0xS082be8ca=1  Stormy Skies | Defeat Bowser Jr. on his flotilla. | 5
-BOWSER_JR_3_PERF rc:N:0xS082be8ca=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xS082be8ca=1_d0xS082be8ca=0  Stormy Skies: No Hit | Defeat Bowser Jr. on his flotilla without taking any damage. | 10
+BOWSER_JR_3_PERF rc:N:0xS082be8ca=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xS082be8ca=0_0xS082be8ca=1.1._0xS082be8ca=1.5.  Stormy Skies: No Hit | Defeat Bowser Jr. on his flotilla without taking any damage. | 10
 KAMEK_3       rc:0xM082be8cb=1  The Blue Wizard III | Defeat Kamek for the last time in Bowser's Sky Castle. | 5
-KAMEK_3_PERF  rc:N:0xM082be8cb=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xM082be8cb=1_d0xM082be8cb=0  The Blue Wizard III: No Hit | Defeat Kamek for the last time in Bowser's Sky Castle without taking any damage. | 10
+KAMEK_3_PERF  rc:N:0xM082be8cb=0_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xM082be8cb=0_0xM082be8cb=1.1._0xM082be8cb=1.5.  The Blue Wizard III: No Hit | Defeat Kamek for the last time in Bowser's Sky Castle without taking any damage. | 10
 # Bowser is two battles in a row, "W6_BOS_01" and "W6_BOS_02". Only the first one arms the No Hit, so both have to be clean.
 BOSS_W6       rc:0xR082bced4=1  Dethroned | Defeat Bowser and recover the last Royal Sticker. | 10
-BOSS_W6_PERF  rc:N:0xR082bced4=0_N:0xX082bce4c=1113536087_N:0xX082bce50=811553615_N:0xH082bce54=49_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_0xR082bced4=1_d0xR082bced4=0  Dethroned: No Hit | Defeat both of Bowser's forms without taking any damage. | 15
+BOSS_W6_PERF  rc:N:0xR082bced4=0_N:0xX082bce4c=1113536087_N:0xX082bce50=811553615_N:0xH082bce54=49_N:0xH08002054=1_N:d0xH08002054=0_0xH08008580=1.1._R:0xX082bcea0<d0xX082bcea0_N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:d0xR082bced4=0_0xR082bced4=1.1._0xR082bced4=1.5.  Dethroned: No Hit | Defeat both of Bowser's forms without taking any damage. | 15
 # The ending's own save turns this on, right after the parade (gf_clear_parade_seen).
 FINALE        rc:0xN082be94b=1  Closing the Book | Finish the story and watch the ending. | 25
 
@@ -373,7 +375,7 @@ DOORS_35      @parts Covert Doorman | Open all 35 Secret Doors. | 25
 # --- Side quests, roughly in the order you reach them ---
 FLOWERS       rc:0xS082be8d3=1_0xT082be8d3=1_0xM082be8d4=1  Green Thumb | Replant the flowers in Bouquet Gardens. | 1
 RARE_STICKER  rc:0xM082be8ac=1  Sticker Dealer | Buy the "rare" sticker from the back alley Toad in Decalburg. | 1
-LATE_TOAD     rc:0xM082bced4=1_d0xM082bced4=1_0xR082be8b1=1_d0xR082be8b1=0  Better Late Than Never | Escort the crying Toad home from Hither Thither Hill after recovering World 1's Royal Sticker. | 3
+LATE_TOAD     rc:N:0xX082bdbe8!=d0xX082bdbe8_A:d0xX082bdbe8_R:1!=0xX082bdbe8_N:0xM082bced4=1_0xR082be8b1=0.5._N:d0xR082be8b1=0_0xR082be8b1=1.1._0xR082be8b1=1.5.  Better Late Than Never | Escort the crying Toad home from Hither Thither Hill after recovering World 1's Royal Sticker. | 3
 SHOW_EXTRA    rc:0xO082be8be=1  Behind the Curtain | Beat the extra game after Snifit or Whiffit in Stump Glade. | 1
 GUTTER_BALL   rc:0xR082be8ba=1_0xR082be8b9=1_0xQ082be8e0=0  Gutter Ball | Let a Wiggler segment block your Bowling Ball in Strike Lake. | 1
 DIARY_FULL    rc:0xH082be7f0>0_0xH082be7f1>0_0xH082be7f2>0_0xH082be7f3>0_0xH082be7f4>0  Dear Book of Wiggler | Fill all five pages of Wiggler's Diary before Wiggler is reunited. | 5
