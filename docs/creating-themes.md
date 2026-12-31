@@ -275,7 +275,7 @@ The app hands themes a list of functions that grows with new versions, the theme
 | 11, 12 | 2.7.0 | `Theme_SetSections` and the Library, `Ui_DrawStorePreview`, `Ui_DrawThemePreview` |
 | 13 | 2.8.0 | `Ui_PlayTime` |
 | 14 | 2.9.0 | `Theme_SetTaps`, `g_menuScrollPixels` |
-| 15 | the next release | `Ui_PartsView` |
+| 15 | 2.10.0 | `Ui_PartsView` |
 
 To support older apps, say which version you build for before including `theme_module.h`. Anything newer then doesn't compile by its plain name, and you ask for it while running:
 
