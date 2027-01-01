@@ -171,6 +171,10 @@ STOCKED = "0xH38"      # ITEM0: the item in the slot, 0xFF when empty (+0x3C use
 # MenuData = [SequenceEngine + 0xC0], SequenceEngine = [[ROOT+0x10] + 0x214] ^ key (root scene engine 4);
 # +0x640 + player: gold steering wheel unlocked, worked out by the game at each goal from the handle marks.
 MENU = "I:0xX6789c8_I:0xX214^h75f1b26b_I:0xXc0_"
+# GameScene = [[ROOT+4]+4]: its scene id u8 +0x1D8 (1 boot, 2 menus, 3 race/demo, 4 GP results). Every cup starts
+# from the menus, and quitting one goes back there.
+SCENE = "I:0xX6789bc_I:0xX4_"
+SCENE_ID = "0xH1d8"
 
 
 def win_150():
@@ -215,8 +219,15 @@ def live_lines():
     out.append(line("NO_SHORTCUTS", race_started_latch() + [live(VEH, BOOST_TYPE + "=6", "R:")]
                     + boost_set(PANEL_TIMER, "R:") + win_150(), "No Shortcuts Needed",
                     "Win a 150cc Grand Prix race without touching a dash panel.", 10))
-    out.append(line("PERFECT_CUP", [live(MM, STATE + "=3"), live(RD, POINTS0 + "=40"), live(RD, ENGINE + ">=2"),
-                                    live(RD, RULE + "=0"), live(RD, DETAIL + "=0")],
+    # Clean Sweep: four race wins in one cup, counted at each race's goal (state 2 -> 3 with the player first, as
+    # in win_150); a race finished in another place starts the count over, and so do the menus (every cup starts
+    # there). It used to check for 40 Grand Prix points at the last goal, but a real sweep on hardware
+    # (2027-01-01) didn't unlock it: the points aren't there yet while the goal state lasts.
+    race_end = [live(RD, RULE + "=0", "N:"), live(MM, "d" + STATE + "=2", "N:"), live(MM, STATE + "=3", "N:")]
+    out.append(line("PERFECT_CUP", race_end + [live(MM, RANK0 + "=1", hits=4)]
+                    + race_end + [live(MM, RANK0 + "!=1", "R:")]
+                    + [live(SCENE, SCENE_ID + "=2", "R:"), live(RD, ENGINE + ">=2"), live(RD, RULE + "=0"),
+                       live(RD, DETAIL + "=0")],
                     "Clean Sweep", "Win all four races of a 150cc or Mirror cup.", 10))
     out.append(line("UNTOUCHABLE", race_started_latch() + [live(VEH, a + "=1", "R:") for a in ACCIDENT]
                     + win_150(), "Untouchable",

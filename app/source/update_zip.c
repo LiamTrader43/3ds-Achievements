@@ -268,6 +268,7 @@ bool UpdateZip_Same(const char *path, const UpdateZipEntry *entry)
     FILE *file = fopen(path, "rb");
     if (file == NULL)
         return false;
+    setvbuf(file, NULL, _IONBF, 0);     // (each piece read straight into buffer, not a KB at a time)
 
     uint8_t *buffer = malloc(OUT_SIZE);
     uLong    crc = crc32(0L, Z_NULL, 0);

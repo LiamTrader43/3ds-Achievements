@@ -812,6 +812,7 @@ static bool SearchLibrary(void)
 
 int main(int argc, char **argv)
 {
+    osSetSpeedupEnable(true);       // a New 3DS at 804 MHz with its L2 cache (the CIA's exheader asks for it too)
     Draw_Init();
     Ui_StoreInit();                 // first: it puts back bought themes that went missing
     bool themeLoaded = Theme_Load();
