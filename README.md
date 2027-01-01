@@ -30,12 +30,13 @@ A game's regions and editions share one achievement list and your progress, and 
 
 You need a 3DS with Luma3DS. The tracker relies on Luma's kernel extensions, so it doesn't run in emulators.
 
-1. Download the zip from the [latest release](https://github.com/LiamTrader43/3ds-Achievements/releases/latest), extract it, and copy everything inside to the root of your SD card, merging with the folders already there.
+1. Install it in one of two ways:
+   - **With [Universal-Updater](https://github.com/Universal-Team/Universal-Updater):** find **3DS Achievements** in it ([its Universal-DB page](https://db.universal-team.net/3ds/3ds-achievements)) and download **3DS-Achievements.cia** to get **3DS Achievements** on the HOME Menu, or **3DS-Achievements.3dsx** for the Homebrew Launcher. Either one also puts the tracker and the achievement files on your SD card.
+   - **By hand:** download the zip from the [latest release](https://github.com/LiamTrader43/3ds-Achievements/releases/latest), extract it, and copy everything inside to the root of your SD card, merging with the folders already there. Then install `cias/achievements.cia` with FBI to get **3DS Achievements** on the HOME Menu, or use **Achievements** in the Homebrew Launcher instead.
 2. Hold SELECT while turning on your 3DS, and in Luma's configuration turn on **Enable loading external FIRMs and modules**.
-3. Install `cias/achievements.cia` with FBI to get **3DS Achievements** on the HOME Menu, or use **Achievements** in the Homebrew Launcher instead.
-4. Open the app once after each boot to start the tracker. It keeps running after you leave the app. To have it start by itself whenever you turn on your 3DS, turn on **Start with the console** in the settings (see [Settings and themes](#settings-and-themes)).
+3. Open the app once after each boot to start the tracker. It keeps running after you leave the app. To have it start by itself whenever you turn on your 3DS, turn on **Start with the console** in the settings (see [Settings and themes](#settings-and-themes)).
 
-Since version 1.4.0, the app updates itself. When a new release is out, it offers to download and install it (the app and the tracker) and restarts into the new version. It checks each time you open it, and **Check for updates** in the settings looks again. To update by hand instead, or from an older version, copy a newer zip over the old files and restart your 3DS. Your unlocks are kept either way.
+Since version 1.4.0, the app updates itself. When a new release is out, it offers to download and install it (the app and the tracker) and restarts into the new version. It checks each time you open it, and **Check for updates** in the settings looks again. To update by hand instead, download it again in Universal-Updater, or copy a newer zip over the old files and restart your 3DS. Your unlocks are kept either way.
 
 ## Controls
 
